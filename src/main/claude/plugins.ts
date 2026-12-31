@@ -1,0 +1,178 @@
+import { basename, isAbsolute, join, relative, resolve } from 'node:path'
+import type { Item, Lock } from '../../shared/items'
+import { isObject, readConfig, type JsonObject } from '../safety/config-file'
+import type { RunClaude } from './cli'
+import type { ClaudePaths } from './paths'
+import { readSkill, readSkillsIn, type SkillFile } from './skill-files'
+
+interface Installed {
+  id: string
+  scope: string
+  enabled: boolean
+  version?: string
+  installPath?: string
+  displayName?: string
+  summary?: string
+  mcpServers: string[]
+}
+
+export async function readInstalled(run: RunClaude): Promise<Installed[]> {
+  const result = await run(['plugin', 'list', '--json'])
+  if (result.code !== 0) throw new Error('Claude Code가 플러그인 목록을 돌려주지 않았습니다.')
+  let list: unknown
+  try {
+    list = JSON.parse(result.stdout)
+  } catch {
+    list = undefined
+  }
+  if (!Array.isArray(list)) throw new Error('플러그인 목록의 형식이 예상과 다릅니다.')
+  return list.map((entry: unknown) => {
+    if (
+      !isObject(entry) ||
+      typeof entry['id'] !== 'string' ||
+      typeof entry['enabled'] !== 'boolean' ||
+      typeof entry['scope'] !== 'string'
+    ) {
+      throw new Error('플러그인 목록의 형식이 예상과 다릅니다.')
+    }
+    const text = (key: string) => (typeof entry[key] === 'string' ? entry[key] : undefined)
+    return {
+      id: entry['id'],
+      scope: entry['scope'],
+      enabled: entry['enabled'],
+      version: text('version'),
+      installPath: text('installPath'),
+      displayName: text('displayName'),
+      summary: text('summary'),
+      mcpServers: isObject(entry['mcpServers']) ? Object.keys(entry['mcpServers']) : []
+    }
+  })
+}
+
+export async function listPlugins(paths: ClaudePaths, run: RunClaude): Promise<Item[]> {
+  const installed = await readInstalled(run)
+  const marketplaces = await readConfig(paths.marketplaces).catch((): JsonObject => ({}))
+  return (await Promise.all(installed.map((plugin) => itemsOf(plugin, marketplaces)))).flat()
+}
+
+async function itemsOf(plugin: Installed, marketplaces: JsonObject): Promise<Item[]> {
+  const at = plugin.id.lastIndexOf('@')
+  const name = plugin.id.slice(0, at)
+  const marketplaceName = plugin.id.slice(at + 1)
+  const known = marketplaces[marketplaceName]
+  const marketplace = isObject(known) ? known : {}
+  const entry = await marketplaceEntry(marketplace, name)
+  const manifest = plugin.installPath
+    ? await readConfig(join(plugin.installPath, '.claude-plugin', 'plugin.json')).catch((): JsonObject => ({}))
+    : {}
+
+  const id = plugin.scope === 'user' ? `plugin:${plugin.id}` : `plugin:${plugin.id}#${plugin.scope}`
+  const item: Item = {
+    id,
+    kind: 'plugin',
+    name: plugin.displayName ?? name,
+    description: firstText(manifest['description'], entry['description'], plugin.summary) ?? '',
+    enabled: plugin.enabled,
+    lock: lockOf(plugin, marketplaceName),
+    source: sourceOf(entry, marketplace, manifest),
+    version: plugin.version === 'unknown' ? undefined : plugin.version,
+    folder: plugin.installPath
+  }
+  const inside = {
+    partOf: id,
+    enabled: plugin.enabled,
+    lock: { reason: '플러그인에 들어 있어 따로 끌 수 없습니다.', where: `플러그인 ${item.name}` }
+  }
+  const skills = plugin.installPath ? await skillsOf(plugin.installPath, name, manifest, entry) : []
+  return [
+    item,
+    ...skills.map(
+      (skill): Item => ({
+        ...inside,
+        id: `skill:${id}/${skill.name}`,
+        kind: 'skill',
+        name: `${name}:${skill.name}`,
+        description: skill.description,
+        note: skill.problem,
+        folder: skill.folder
+      })
+    ),
+    ...plugin.mcpServers.map(
+      (server): Item => ({ ...inside, id: `mcp:${id}/${server}`, kind: 'mcp', name: server, description: '' })
+    )
+  ]
+}
+
+function lockOf(plugin: Installed, marketplace: string): Lock | undefined {
+  if (marketplace === 'builtin') {
+    return { reason: 'Claude Code에 내장된 플러그인입니다.', where: 'Claude Code의 /plugin' }
+  }
+  if (plugin.scope === 'managed') return { reason: '관리자가 설치한 플러그인입니다.', where: 'PC 관리자' }
+  if (plugin.scope !== 'user') {
+    return { reason: '한 프로젝트에만 설치된 플러그인입니다.', where: '그 프로젝트에서 연 Claude Code의 /plugin' }
+  }
+  return undefined
+}
+
+async function marketplaceEntry(marketplace: JsonObject, name: string): Promise<JsonObject> {
+  const location = marketplace['installLocation']
+  if (typeof location !== 'string') return {}
+  const file = join(location, '.claude-plugin', 'marketplace.json')
+  const catalog = await readConfig(file).catch((): JsonObject => ({}))
+  const plugins: unknown[] = Array.isArray(catalog['plugins']) ? catalog['plugins'] : []
+  return plugins.filter(isObject).find((plugin) => plugin['name'] === name) ?? {}
+}
+
+function sourceOf(entry: JsonObject, marketplace: JsonObject, manifest: JsonObject): string | undefined {
+  // 마켓플레이스 저장소 안에 든 플러그인은 source가 './폴더'처럼 글자로 적혀 있다.
+  const source = isObject(entry['source']) ? entry['source'] : marketplace['source']
+  if (isObject(source)) {
+    if (typeof source['repo'] === 'string') return `https://github.com/${source['repo']}`
+    if (typeof source['url'] === 'string') return withoutSecrets(source['url'])
+  }
+  return firstText(entry['homepage'], manifest['repository'], manifest['homepage'])
+}
+
+/** 주소에 든 계정 정보와 쿼리를 뺀다. 여기에 키가 들어 있는 경우가 있다. */
+export function withoutSecrets(address: string): string | undefined {
+  if (!URL.canParse(address)) return undefined
+  const url = new URL(address)
+  url.username = ''
+  url.password = ''
+  url.search = ''
+  url.hash = ''
+  return url.href.replace(/\.git$/, '')
+}
+
+async function skillsOf(
+  root: string,
+  pluginName: string,
+  manifest: JsonObject,
+  entry: JsonObject
+): Promise<SkillFile[]> {
+  const listed = [...paths(entry['skills']), ...paths(manifest['skills'])]
+  // strict가 false이고 스킬을 골라 적었으면 적힌 것만 설치된다.
+  const onlyListed = entry['strict'] === false && paths(entry['skills']).length > 0
+  const folders = onlyListed ? listed : ['skills', ...listed]
+  const found = await Promise.all(
+    folders.map(async (folder) => {
+      const path = resolve(root, folder)
+      if (!isInside(root, path)) return []
+      const single = await readSkill(path, path === resolve(root) ? pluginName : basename(path))
+      return single ? [single] : readSkillsIn(path)
+    })
+  )
+  return [...new Map(found.flat().map((skill) => [skill.name, skill])).values()]
+}
+
+const paths = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : [value]).filter((path) => typeof path === 'string')
+
+/** 플러그인이 적어 둔 경로가 자기 폴더 밖을 가리키면 읽지 않는다. */
+function isInside(root: string, path: string): boolean {
+  const way = relative(resolve(root), path)
+  return !way.startsWith('..') && !isAbsolute(way)
+}
+
+const firstText = (...values: unknown[]): string | undefined =>
+  values.find((value): value is string => typeof value === 'string' && value !== '')
