@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
-import type { Inventory } from '../shared/items'
+import type { Inventory, Item } from '../shared/items'
 import { History, publicEntry } from './history'
 import type { Backups } from './safety/backups'
 import { UnexpectedToolResult, type ToolModule } from './tool-module'
@@ -10,7 +10,7 @@ export class Garage {
   private readonly history: History
   private queue: Promise<unknown> = Promise.resolve()
   private readOnlyReason: string | undefined
-  private folders = new Map<string, string>()
+  private shown = new Map<string, Item>()
 
   constructor(
     private readonly tool: ToolModule,
@@ -23,14 +23,14 @@ export class Garage {
   list(): Promise<Inventory> {
     return this.inOrder(async () => {
       const inventory = await this.tool.list()
-      this.folders = new Map(inventory.items.flatMap(({ id, folder }) => (folder ? [[id, folder]] : [])))
+      this.shown = new Map(inventory.items.map((item) => [item.id, item]))
       return inventory
     })
   }
 
-  /** 화면이 보낸 경로 대신, 마지막으로 보여 준 목록에 있는 폴더만 알려 준다. */
-  folderOf(itemId: string): string | undefined {
-    return this.folders.get(itemId)
+  /** 화면이 보낸 경로나 주소를 그대로 열지 않도록, 마지막으로 보여 준 목록에서 찾는다. */
+  shownItem(itemId: string): Item | undefined {
+    return this.shown.get(itemId)
   }
 
   /** 이미 원하는 상태면 null */
