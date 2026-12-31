@@ -5,6 +5,8 @@ import type { GarageApi, Reply } from '../shared/api'
 import type { Garage } from './garage'
 import { isObject } from './safety/config-file'
 
+const KINDS = ['skill', 'plugin', 'mcp'] as const
+
 type Handlers = { [Name in keyof GarageApi]: (...args: unknown[]) => Promise<unknown> }
 
 export function registerIpc(garage: Garage, backupFolder: string): void {
@@ -34,6 +36,11 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
     listSummaries: () => garage.listSummaries(),
     setSummaryMode: (on) => garage.setSummaryMode(flag(on)),
     summarizeNext: () => garage.summarizeNext(),
+    summarizeFound: async (item) => {
+      const kind = isObject(item) && KINDS.find((one) => one === item['kind'])
+      if (!kind) throw new Error('잘못된 요청입니다.')
+      return garage.summarizeFound({ kind, name: text(item['name']), description: text(item['description']) })
+    },
     setNature: async (itemId, nature) => {
       const known = NATURES.find((one) => one === nature)
       if (nature !== undefined && !known) throw new Error('잘못된 요청입니다.')

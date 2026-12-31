@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import type { McpField, McpPreview } from '../../shared/explore'
 import type { Attempt } from './App'
+import { Description } from './Description'
 import { WHEN_APPLIED } from './view'
 
 interface Props {
@@ -42,7 +43,11 @@ export function McpFlow({ preview, attempt, refreshItems, close }: Props) {
       ))}
       <form className="preview" onSubmit={install}>
         <h2>{preview.title}</h2>
-        {preview.description && <p className="description">{preview.description}</p>}
+        {preview.description && (
+          <div>
+            <Description item={{ kind: 'mcp', name: preview.title, description: preview.description }} attempt={attempt} />
+          </div>
+        )}
         <dl>
           <dt>종류</dt>
           <dd>MCP</dd>

@@ -28,6 +28,7 @@ const api: GarageApi = {
   listSummaries: () => call('listSummaries'),
   setSummaryMode: (on) => call('setSummaryMode', on),
   summarizeNext: () => call('summarizeNext'),
+  summarizeFound: (item) => call('summarizeFound', item),
   setNature: (itemId, nature) => call('setNature', itemId, nature),
   remove: (itemId, withData) => call('remove', itemId, withData),
   listTrash: () => call('listTrash'),

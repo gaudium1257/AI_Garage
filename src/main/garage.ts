@@ -5,7 +5,7 @@ import type { InstallPreview, InstallResult, Inspection } from '../shared/instal
 import type { Inventory, Item } from '../shared/items'
 import type { Preset, PresetPreview } from '../shared/presets'
 import type { Choice, Project, ProjectState } from '../shared/projects'
-import type { Nature, SummaryReport } from '../shared/summary'
+import type { FoundText, Nature, SummaryReport } from '../shared/summary'
 import type { TrashEntry } from '../shared/trash'
 import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from '../shared/updates'
 import { History, isSuperseded, publicEntry, type PresetBefore } from './history'
@@ -245,6 +245,11 @@ export class Garage {
       await this.inOrder(() => this.summaries.save(batch, answer))
     }
     return this.listSummaries()
+  }
+
+  /** 탐색 결과 하나를 요약한다. 자동 요약을 꺼 두었어도 직접 누른 것이라 묻는다. */
+  summarizeFound(item: FoundText): Promise<string> {
+    return this.summaries.ofFound(item, (prompt) => this.tool.ask(prompt))
   }
 
   setNature(itemId: string, nature: Nature | undefined): Promise<SummaryReport> {

@@ -4,7 +4,7 @@ import type { InstallPreview, InstallResult, Inspection } from './install'
 import type { Inventory } from './items'
 import type { Preset, PresetPreview } from './presets'
 import type { Choice, Project, ProjectState } from './projects'
-import type { Nature, SummaryReport } from './summary'
+import type { FoundText, Nature, SummaryReport } from './summary'
 import type { TrashEntry } from './trash'
 import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from './updates'
 
@@ -40,6 +40,8 @@ export interface GarageApi {
   setSummaryMode(on: boolean): Promise<SummaryReport>
   /** 한 묶음을 요약한다. 클로드 사용량이 든다. */
   summarizeNext(): Promise<SummaryReport>
+  /** 탐색에서 고른 것 하나를 한국어로 요약한다. 클로드 사용량이 든다. */
+  summarizeFound(item: FoundText): Promise<string>
   /** `undefined`면 자동으로 정한 성격으로 돌아간다. */
   setNature(itemId: string, nature: Nature | undefined): Promise<SummaryReport>
   /** `withData`는 플러그인의 저장 데이터까지 지울지. 스킬은 휴지통으로 간다. */

@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Found, McpHit, McpPreview, PluginHit, SkillHit } from '../../shared/explore'
 import type { Inspection } from '../../shared/install'
+import type { ItemKind } from '../../shared/items'
 import type { Attempt } from './App'
+import { Description } from './Description'
 import { InstallFlow } from './InstallFlow'
 import { McpFlow } from './McpFlow'
 import { formatDate } from './view'
@@ -109,6 +111,8 @@ function SkillSearch({ attempt, installed, opening, inspect }: PartProps & Pick<
         return (
           <Hit
             key={address}
+            attempt={attempt}
+            kind="skill"
             name={hit.repo}
             description={hit.description}
             facts={[
@@ -141,6 +145,8 @@ function PluginSearch({ attempt, installed, opening, inspect }: PartProps & Pick
       {(hit) => (
         <Hit
           key={hit.id}
+          attempt={attempt}
+          kind="plugin"
           name={hit.name}
           description={hit.description}
           facts={[hit.repo && `깃허브 ${hit.repo}`, hit.installs !== undefined && `설치 ${hit.installs.toLocaleString('ko-KR')}회`]}
@@ -168,6 +174,8 @@ function McpSearch({ attempt, opening, look }: { attempt: Attempt; opening: stri
         {(hit) => (
           <Hit
             key={hit.id}
+            attempt={attempt}
+            kind="mcp"
             name={hit.title}
             description={hit.description}
             facts={[<b key="owner">등록한 곳 {hit.owner}</b>, hit.deprecated && '사용 중단됨']}
@@ -277,12 +285,15 @@ function Search<T>({ attempt, label, placeholder, about, search, startNow, child
               ? `${found.total.toLocaleString('ko-KR')}개 중 ${found.hits.length}개를 보여 줍니다. 검색어를 더 넣으면 좁혀집니다.`
               : found.total === 0 ? '찾은 것이 없습니다.' : `${found.total}개를 찾았습니다.`)}
       </p>
+      {found && found.hits.length > 0 && <p className="dim">한국어 요약을 누르면 그 설명을 PC의 Claude Code로 보내며, 클로드 사용량이 듭니다.</p>}
       <ul className="records">{found?.hits.map((hit) => children(hit, found.hits))}</ul>
     </>
   )
 }
 
 interface HitProps {
+  attempt: Attempt
+  kind: ItemKind
   name: string
   description: string
   facts: ReactNode[]
@@ -293,12 +304,12 @@ interface HitProps {
   look(): void
 }
 
-function Hit({ name, description, facts, warning, installed, busy, disabled, look }: HitProps) {
+function Hit({ attempt, kind, name, description, facts, warning, installed, busy, disabled, look }: HitProps) {
   return (
     <li>
       <span>
         <b>{name}</b> {installed && <span className="dim">설치됨</span>}
-        <span className="block clamp">{description}</span>
+        <Description item={{ kind, name, description }} attempt={attempt} short />
         <span className="dim facts">
           {facts.filter(Boolean).map((fact, index) => (
             <span key={index}>{fact}</span>

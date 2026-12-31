@@ -571,3 +571,6 @@ legend {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+.records .link {
+  font-size: 13px;
+}
