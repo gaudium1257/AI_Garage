@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { InstallPreview, Inspection } from '../../shared/install'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
+import { Description } from './Description'
 import { Risks } from './Risks'
 import { KIND_NAMES, WHEN_APPLIED, formatSize, formatTime } from './view'
 
@@ -72,6 +73,7 @@ export function InstallFlow({ found, attempt, refreshItems, close }: Props) {
       {preview ? (
         <Preview
           preview={preview}
+          attempt={attempt}
           installing={busy === 'install'}
           install={() => void install()}
           back={found.choices.length > 1 ? () => setPreview(null) : undefined}
@@ -84,7 +86,7 @@ export function InstallFlow({ found, attempt, refreshItems, close }: Props) {
             <li key={choice.key}>
               <span>
                 <b>{choice.name}</b> <span className="dim">{KIND_NAMES[choice.kind]}</span>
-                <span className="dim block clamp">{choice.description}</span>
+                <Description item={choice} attempt={attempt} short />
               </span>
               <button className="act" disabled={busy !== null} onClick={() => void look(choice.key)}>
                 {choice.name} 살펴보기
@@ -112,17 +114,20 @@ export function InstallFlow({ found, attempt, refreshItems, close }: Props) {
 
 interface PreviewProps {
   preview: InstallPreview
+  attempt: Attempt
   installing: boolean
   install(): void
   back?(): void
 }
 
-function Preview({ preview, installing, install, back }: PreviewProps) {
+function Preview({ preview, attempt, installing, install, back }: PreviewProps) {
   const { choice, risks, missing, warnings, conflict } = preview
   return (
     <section className="preview">
       <h2>{choice.name}</h2>
-      <p className="description">{choice.description}</p>
+      <div>
+        <Description item={choice} attempt={attempt} />
+      </div>
       {warnings.map((warning) => (
         <p key={warning} className="problem">
           {warning}
