@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { findOnPath } from '../on-path'
 import { isObject, type JsonObject } from '../safety/config-file'
+import type { PendingCommand } from '../tool-module'
 
 export interface CliResult {
   code: number
@@ -24,6 +25,14 @@ export function answerOf(result: CliResult): JsonObject {
   } catch {
     return {}
   }
+}
+
+/** 사용자가 허락해야 하는 명령이 있어 멈췄으면 그 명령 */
+export function pendingCommand(result: CliResult): PendingCommand | null {
+  const shown = answerOf(result)['shownCommand']
+  return isObject(shown) && typeof shown['command'] === 'string' && typeof shown['sha256'] === 'string'
+    ? { command: shown['command'], approval: shown['sha256'] }
+    : null
 }
 
 export function failureOf(result: CliResult, fallback: string): string {

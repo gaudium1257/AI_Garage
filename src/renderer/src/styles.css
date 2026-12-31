@@ -385,13 +385,13 @@ dialog h2 {
   font-size: 15px;
   margin: 6px 0 -8px;
 }
-.preview details ul {
+details ul {
   max-height: 220px;
   overflow: auto;
   padding-left: 22px;
   overflow-wrap: anywhere;
 }
-.preview summary {
+summary {
   cursor: pointer;
   font-weight: 600;
 }
@@ -426,4 +426,38 @@ dialog p {
 .records li > span:first-child {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.pick em {
+  font-style: normal;
+  font-size: 12px;
+  border-radius: 4px;
+  padding: 1px 7px;
+  margin-left: 8px;
+  background: var(--note-bg);
+  color: var(--note);
+}
+.link-source {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.link-source input {
+  width: 100%;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+dialog .scroll {
+  max-height: 50vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+dialog h3 {
+  font-size: 15px;
+  margin: 8px 0 0;
 }

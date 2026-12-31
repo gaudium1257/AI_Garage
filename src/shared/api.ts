@@ -2,6 +2,7 @@ import type { BackupEntry, HistoryEntry } from './history'
 import type { InstallPreview, InstallResult, Inspection } from './install'
 import type { Inventory } from './items'
 import type { TrashEntry } from './trash'
+import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from './updates'
 
 /** 화면이 본체에 보낼 수 있는 요청 전부. 여기에 없는 것은 화면에서 할 수 없다. */
 export interface GarageApi {
@@ -13,6 +14,13 @@ export interface GarageApi {
   inspect(address: string): Promise<Inspection>
   previewInstall(token: string, key: string): Promise<InstallPreview>
   install(token: string, key: string, approval?: string): Promise<InstallResult>
+  /** `force`가 아니면 하루에 한 번만 실제로 확인한다. */
+  updates(force: boolean): Promise<UpdateReport>
+  /** 출처를 모르는 스킬에 깃허브 주소를 연결한다. */
+  linkSource(itemId: string, address: string): Promise<UpdateStatus>
+  previewUpdate(itemId: string): Promise<UpdatePreview>
+  /** 마지막으로 `previewUpdate`한 내용으로 업데이트한다. */
+  update(itemId: string, approval?: string): Promise<UpdateResult>
   /** `withData`는 플러그인의 저장 데이터까지 지울지. 스킬은 휴지통으로 간다. */
   remove(itemId: string, withData: boolean): Promise<void>
   listTrash(): Promise<TrashEntry[]>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Inventory, Item } from '../../shared/items'
+import type { UpdateReport } from '../../shared/updates'
 import { HistoryScreen } from './HistoryScreen'
 import { InstallScreen } from './InstallScreen'
 import { InstalledScreen } from './InstalledScreen'
@@ -21,6 +22,7 @@ export function App() {
   const [inventory, setInventory] = useState<Inventory | null>(null)
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
+  const [updates, setUpdates] = useState<UpdateReport>({ statuses: {} })
   const [notice, setNotice] = useState<Notice | null>(null)
 
   const refresh = useCallback(async () => {
@@ -34,7 +36,16 @@ export function App() {
     }
   }, [])
 
-  useEffect(() => void refresh(), [refresh])
+  useEffect(() => {
+    // 목록을 먼저 보여 준 뒤에 확인한다. 실패해도 방해하지 않는다.
+    void refresh().then(async () => setUpdates(await window.garage.updates(false).catch(() => ({ statuses: {} }))))
+  }, [refresh])
+
+  const refreshAll = useCallback(async () => {
+    await refresh()
+    // 업데이트를 확인하는 중이면 오래 걸리므로 기다리지 않는다.
+    void window.garage.updates(false).then(setUpdates, () => undefined)
+  }, [refresh])
 
   /** 실패하면 이유를 보여 주고 false를 돌려준다. */
   const attempt = useCallback(async (work: () => Promise<Notice | null | void>): Promise<boolean> => {
@@ -71,7 +82,7 @@ export function App() {
   const remove = (item: Item, withData: boolean) =>
     attempt(async () => {
       await window.garage.remove(item.id, withData)
-      await refresh()
+      await refreshAll()
       const where = item.kind === 'skill' ? ' 기록의 휴지통에서 복구할 수 있습니다.' : ''
       return { text: `${item.name} ${KIND_NAMES[item.kind]}을 삭제했습니다.${where} ${WHEN_APPLIED[item.kind]}` }
     })
@@ -116,9 +127,9 @@ export function App() {
       {screen === 'history' ? (
         <HistoryScreen undo={undo} attempt={attempt} refreshItems={refresh} />
       ) : screen === 'install' ? (
-        <InstallScreen attempt={attempt} refreshItems={refresh} />
+        <InstallScreen attempt={attempt} refreshItems={refreshAll} />
       ) : screen === 'settings' ? (
-        <SettingsScreen attempt={attempt} />
+        <SettingsScreen attempt={attempt} updates={updates} setUpdates={setUpdates} />
       ) : (
         <InstalledScreen
           filter={screen}
@@ -127,6 +138,8 @@ export function App() {
           busy={busy}
           toggle={toggle}
           remove={remove}
+          updates={updates}
+          refreshAll={refreshAll}
           refresh={refresh}
           attempt={attempt}
         />

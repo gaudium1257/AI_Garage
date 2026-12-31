@@ -52,13 +52,13 @@ if (!app.requestSingleInstanceLock()) {
     const claude = new ClaudeModule(claudePaths(), claudeRunner(dataFolder), backups)
     // Windows의 프록시 설정을 따르도록 Electron의 통신 기능을 쓴다.
     const github = new GitHub((url, init) => net.fetch(url, init))
-    const garage = new Garage(claude, backups, dataFolder, github)
+    const garage = new Garage(claude, backups, dataFolder, github, () => net.isOnline())
     // 지난번에 비정상으로 꺼졌으면 남아 있을 수 있다.
-    void garage.installer.dispose().catch(() => undefined)
+    void garage.dispose().catch(() => undefined)
     registerIpc(garage, backups.directory)
     app.once('will-quit', (event) => {
       event.preventDefault()
-      void garage.installer.dispose().finally(() => app.quit())
+      void garage.dispose().finally(() => app.quit())
     })
     window = createWindow()
   })

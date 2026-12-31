@@ -47,6 +47,8 @@ function decode(part: string): string {
   }
 }
 
+class NotFoundError extends Error {}
+
 export class GitHub {
   constructor(private readonly fetch: (url: string, init?: RequestInit) => Promise<Response>) {}
 
@@ -72,6 +74,31 @@ export class GitHub {
     const sha = (await (await this.request(url, 'application/vnd.github.sha')).text()).trim()
     if (!/^[\da-f]{40}$/.test(sha)) throw new Error('깃허브의 답이 예상과 다릅니다.')
     return sha
+  }
+
+  /** 저장소 안 폴더의 내용을 나타내는 지문. 폴더가 없으면 null */
+  async tree({ owner, repo }: RepoAddress, sha: string, path: string): Promise<string | null> {
+    const name = encodeURIComponent(`${sha}:${path}`)
+    try {
+      const data: unknown = await (await this.request(`https://api.github.com/repos/${owner}/${repo}/git/trees/${name}`)).json()
+      return isObject(data) && typeof data['sha'] === 'string' ? data['sha'] : null
+    } catch (error) {
+      if (error instanceof NotFoundError) return null
+      throw error
+    }
+  }
+
+  /** 저장소의 JSON 파일 하나를 읽는다. 없거나 읽을 수 없으면 빈 값 */
+  async json({ owner, repo, ref = 'HEAD', path }: RepoAddress, file: string): Promise<JsonObject> {
+    const place = [path, file].filter(Boolean).join('/').split('/').map(encodeURIComponent).join('/')
+    try {
+      const url = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(ref)}/${place}`
+      const data: unknown = await (await this.request(url)).json()
+      return isObject(data) ? data : {}
+    } catch (error) {
+      if (error instanceof NotFoundError || error instanceof SyntaxError) return {}
+      throw error
+    }
   }
 
   /** 받은 파일은 풀기만 하고 아무것도 실행하지 않는다. 설치하지 않은 링크의 이름을 돌려준다. */
@@ -129,7 +156,7 @@ export class GitHub {
     }
     if (response.ok) return response
     if (response.status === 404 || response.status === 422) {
-      throw new Error('저장소나 브랜치를 찾지 못했습니다. 주소를 확인하세요. 비공개 저장소는 지원하지 않습니다.')
+      throw new NotFoundError('저장소나 브랜치를 찾지 못했습니다. 주소를 확인하세요. 비공개 저장소는 지원하지 않습니다.')
     }
     if (response.status === 429 || response.headers.get('x-ratelimit-remaining') === '0') {
       const reset = Number(response.headers.get('x-ratelimit-reset'))

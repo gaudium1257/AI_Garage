@@ -2,8 +2,8 @@ import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import type { Item, Lock } from '../../shared/items'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
 import { readTextOrNull, type Backups } from '../safety/backups'
-import { UnexpectedToolResult } from '../tool-module'
-import { failureOf, type RunClaude } from './cli'
+import { UnexpectedToolResult, type CatalogPlugin, type PendingCommand } from '../tool-module'
+import { failureOf, pendingCommand, type RunClaude } from './cli'
 import type { ClaudePaths } from './paths'
 import { readSkill, readSkillsIn, type SkillFile } from './skill-files'
 
@@ -74,6 +74,53 @@ export async function setPlugin(
   if ((await stateNow()) === enabled) return true
   if (result.code !== 0) throw new Error(failureOf(result, '플러그인 상태를 바꾸지 못했습니다.'))
   throw new UnexpectedToolResult('Claude Code가 성공했다고 답했지만 플러그인 상태가 바뀌지 않았습니다.')
+}
+
+/** 업데이트하려면 명령 실행이 필요할 때는 업데이트하지 않고 그 명령을 돌려준다. */
+export async function updatePlugin(
+  paths: ClaudePaths,
+  backups: Backups,
+  run: RunClaude,
+  pluginId: string,
+  approval?: string
+): Promise<PendingCommand | boolean> {
+  const version = async () =>
+    (await readInstalled(run)).find((plugin) => plugin.id === pluginId && plugin.scope === 'user')?.version
+  const before = await version()
+  await readConfig(paths.settings)
+  const text = await readTextOrNull(paths.settings)
+  if (text !== null) await backups.save(paths.settings, text)
+  const accept = approval ? ['--accept-command', approval] : []
+  const result = await run(['plugin', 'update', pluginId, '--scope', 'user', '--json', ...accept])
+  if (result.code === 0) return (await version()) !== before
+  const pending = pendingCommand(result)
+  if (pending) return pending
+  throw new Error(failureOf(result, '플러그인을 업데이트하지 못했습니다.'))
+}
+
+/** 설치된 플러그인마다, 새로 받은 마켓플레이스 정보에서 그 플러그인을 찾아 돌려준다. */
+export async function refreshedPlugins(paths: ClaudePaths, run: RunClaude): Promise<CatalogPlugin[]> {
+  const installed = (await readInstalled(run)).filter(
+    (plugin) => plugin.scope === 'user' && plugin.installPath && !plugin.id.endsWith('@builtin')
+  )
+  const nameOf = (id: string) => id.slice(id.lastIndexOf('@') + 1)
+  const failed = new Set<string>()
+  for (const marketplace of new Set(installed.map((plugin) => nameOf(plugin.id)))) {
+    const result = await run(['plugin', 'marketplace', 'update', marketplace, '--json'])
+    if (result.code !== 0) failed.add(marketplace)
+  }
+  const known = await readConfig(paths.marketplaces)
+  return Promise.all(
+    installed.map(async (plugin) => {
+      const marketplace = known[nameOf(plugin.id)]
+      const base = { id: plugin.id, version: plugin.version, installPath: plugin.installPath! }
+      if (failed.has(nameOf(plugin.id)) || !isObject(marketplace)) return base
+      const entry = await marketplaceEntry(marketplace, plugin.id.slice(0, plugin.id.lastIndexOf('@')))
+      const root = marketplace['installLocation']
+      if (typeof entry['name'] !== 'string' || typeof root !== 'string') return base
+      return { ...base, entry, marketplace: { root, source: marketplace['source'] } }
+    })
+  )
 }
 
 /** 저장 데이터는 `withData`일 때만 함께 지운다. */

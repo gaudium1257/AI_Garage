@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import type { InstallChoice, InstallPreview, InstallResult, Inspection, RepoInfo, Risk } from '../../shared/install'
+import type { InstallChoice, InstallPreview, InstallResult, Inspection, RepoInfo } from '../../shared/install'
 import type { Inventory } from '../../shared/items'
-import { isInside, skillsOf } from '../claude/plugins'
+import { skillsOf } from '../claude/plugins'
 import { findOnPath } from '../on-path'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
 import type { ToolModule } from '../tool-module'
 import { parseAddress, type GitHub, type RepoAddress } from './github'
+import { pluginContent } from './plugin-content'
 import { fingerprint, type SkillRecords } from './records'
 import { filesIn, findSkills, mentionedTools, risksOf, sizeOf, type FoundSkill } from './scan'
 
@@ -134,8 +135,8 @@ export class Installer {
   private async previewPlugin(session: Session, choice: InstallChoice, inventory: Inventory): Promise<InstallPreview> {
     const { entry } = session.plugins.get(choice.key)!
     const conflict = conflictOf(choice, inventory)
-    const { folder, warning, risk } = await this.pluginFolder(session, entry)
-    const risks: Risk[] = risk ? [risk] : []
+    const { folder, warning, risk } = await pluginContent(this.github, entry, session.root, session.folder)
+    const risks = risk ? [risk] : []
     if (!folder) return { choice, files: 0, bytes: 0, risks, missing: [], warnings: warning ? [warning] : [], conflict }
     const files = await filesIn(folder)
     const manifest = await readConfig(join(folder, '.claude-plugin', 'plugin.json')).catch((): JsonObject => ({}))
@@ -149,36 +150,6 @@ export class Installer {
       warnings: warning ? [warning] : [],
       conflict
     }
-  }
-
-  /** 플러그인의 실제 내용이 있는 폴더. 다른 저장소에 있으면 그것도 임시 폴더에 받는다. */
-  private async pluginFolder(
-    session: Session,
-    entry: JsonObject
-  ): Promise<{ folder?: string; warning?: string; risk?: Risk }> {
-    const source = entry['source']
-    if (typeof source === 'string') {
-      const folder = resolve(session.root, source)
-      return isInside(session.root, folder) ? { folder } : { warning: '플러그인의 위치가 저장소 밖을 가리킵니다.' }
-    }
-    if (isObject(source)) {
-      if (source['source'] === 'command') {
-        return { risk: { label: '설치할 때 실행되는 명령', names: [String(source['command'])] } }
-      }
-      const where = source['repo'] ?? source['url']
-      if (['github', 'url', 'git-subdir'].includes(String(source['source'])) && typeof where === 'string') {
-        const address = tryParse(where)
-        if (address) {
-          const pinned = source['sha'] ?? source['ref']
-          const sha = await this.github.commit({ ...address, ref: typeof pinned === 'string' ? pinned : undefined })
-          const root = join(session.folder, sha)
-          await this.github.download(address, sha, root)
-          const folder = resolve(root, typeof source['path'] === 'string' ? source['path'] : '.')
-          if (isInside(root, folder)) return { folder }
-        }
-      }
-    }
-    return { warning: '깃허브 밖에서 받아 오는 플러그인이라 내용을 미리 확인하지 못했습니다. 믿을 수 있는 곳인지 직접 확인하세요.' }
   }
 }
 
@@ -242,11 +213,3 @@ async function missingIn(files: string[], inventory: Inventory): Promise<string[
 }
 
 const normal = (name: string): string => name.toLowerCase().replace(/[^a-z\d]/g, '_')
-
-function tryParse(where: string): RepoAddress | undefined {
-  try {
-    return parseAddress(where)
-  } catch {
-    return undefined
-  }
-}
