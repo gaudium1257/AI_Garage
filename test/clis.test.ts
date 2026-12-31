@@ -112,3 +112,100 @@ it('빠르게 물으면 winget과 npm을 실행하지 않는다', async () => {
   expect(report.clis.find((cli) => cli.command === 'git')).toMatchObject({ installed: true, version: '2.5.1' })
   expect(calls).toEqual(['git --version'])
 })
+
+const FFMPEG = { manager: 'winget', id: 'Gyan.FFmpeg' } as const
+const VERCEL = { manager: 'npm', id: 'vercel' } as const
+const store = {
+  'Gyan.FFmpeg': { command: 'ffmpeg', version: '9.1' }, 'Typst.Typst': { command: 'typst', version: '0.15.0' }, vercel: { command: 'vercel', version: '65.9.0' }
+}
+
+it('없는 것을 설치하고 지우며, 기록에 남긴다', async () => {
+  const { garage, calls } = await setup({ video: '`ffmpeg -i a`' }, { store })
+  expect(await garage.changeCli('ffmpeg', 'install', FFMPEG)).toBe('')
+  expect(calls).toContain('winget install --id Gyan.FFmpeg --exact --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity')
+  expect(calls.at(-1)).toBe('PATH 새로 읽기')
+  const { clis, needs } = await garage.listClis()
+  expect(clis.find((cli) => cli.command === 'ffmpeg')).toMatchObject({ installed: true, version: '9.1', managed: true })
+  expect(needs['skill:video']![0]!.missing).toBe(false)
+  await expect(garage.changeCli('ffmpeg', 'install', FFMPEG)).rejects.toThrow('이미 설치되어')
+
+  await garage.changeCli('vercel', 'install', VERCEL)
+  await garage.changeCli('vercel', 'remove', VERCEL)
+  expect(calls).toEqual(expect.arrayContaining(['npm install --global vercel', 'npm uninstall --global vercel']))
+  expect((await garage.listHistory()).map((entry) => [entry.kind, entry.name, entry.action, entry.undoable])).toEqual([
+    ['cli', 'vercel', 'remove', false], ['cli', 'vercel', 'install', false], ['cli', 'ffmpeg', 'install', false]
+  ])
+})
+
+it('실패하면 이유를 알리고 기록하지 않으며, 다시 할 수 있다', async () => {
+  const { garage, control } = await setup({}, { store })
+  control.fail = true
+  await expect(garage.changeCli('ffmpeg', 'install', FFMPEG)).rejects.toThrow('winget의 답: 설치 관리자가 실패했습니다. 종료 코드: 1603')
+  await expect(garage.changeCli('vercel', 'install', VERCEL)).rejects.toThrow('npm의 답: 찾을 수 없음')
+  expect(await garage.listHistory()).toEqual([])
+  control.fail = false
+  await garage.changeCli('ffmpeg', 'install', FFMPEG)
+})
+
+it('관리하지 않는 것과 claude는 지우지 않고, 동시에 둘을 바꾸지 않는다', async () => {
+  const { garage, calls } = await setup({}, {
+    commands: { winget: '1', npm: '1', git: '2.5.1', claude: '2.1.346' }, npm: { '@anthropic-ai/claude-code': '2.1.346' }, store
+  })
+  await expect(garage.changeCli('git', 'remove', { manager: 'winget', id: 'Git.Git' })).rejects.toThrow('앱에서 지울 수 없습니다')
+  await expect(garage.changeCli('claude', 'remove', { manager: 'npm', id: '@anthropic-ai/claude-code' })).rejects.toThrow('지우지 않습니다')
+  await expect(garage.changeCli('모름', 'install', FFMPEG)).rejects.toThrow('설치 방법을 모릅니다')
+  expect(calls.filter((call) => /install/.test(call))).toEqual([])
+  await expect(garage.changeCli('ffmpeg', 'install', VERCEL)).rejects.toThrow('설치 방법이 바뀌었습니다')
+  expect(calls.filter((call) => /install/.test(call))).toEqual([])
+  const first = garage.changeCli('ffmpeg', 'install', FFMPEG)
+  await expect(garage.changeCli('vercel', 'install', VERCEL)).rejects.toThrow('설치하거나 삭제하는 중')
+  await first
+})
+
+it('명령어가 바로 보이지 않거나 다른 설치본이 남으면 알려 준다', async () => {
+  const { garage, control } = await setup({}, { store })
+  control.appears = false
+  expect(await garage.changeCli('ffmpeg', 'install', FFMPEG)).toContain('다시 시작')
+  control.appears = true
+  await garage.changeCli('vercel', 'install', VERCEL)
+  control.appears = false
+  expect(await garage.changeCli('vercel', 'remove', VERCEL)).toContain('남아 있어')
+})
+
+it('패키지 관리자가 없으면 얻는 방법을 알린다', async () => {
+  const { garage } = await setup({}, { commands: { npm: '1' }, store })
+  await expect(garage.changeCli('ffmpeg', 'install', FFMPEG)).rejects.toThrow('앱 설치 관리자')
+  const { clis } = await garage.listClis()
+  // winget이 없으면 npm으로 설치할 수 있는 방법을 고른다.
+  expect(clis.find((cli) => cli.command === 'codex')?.package).toEqual({ manager: 'npm', id: '@openai/codex' })
+})
+
+it('목록에 없는 프로그램을 확인한 뒤 더하고 뺀다', async () => {
+  const { garage, open, calls } = await setup({}, { store })
+  await garage.addCli('Typst', { manager: 'winget', id: ' Typst.Typst ' })
+  expect(calls.some((call) => call.startsWith('winget install'))).toBe(false)
+  const again = await open()
+  await again.changeCli('typst', 'install', { manager: 'winget', id: 'Typst.Typst' })
+  const of = async () => (await again.listClis()).clis.find((cli) => cli.command === 'typst')
+  expect(await of()).toMatchObject({ group: 'added', installed: true, managed: true, version: '0.15.0' })
+  await again.dropCli('typst')
+  expect(await of()).toBeUndefined()
+  await expect(garage.addCli('npx', { manager: 'npm', id: 'x' })).rejects.toThrow('이미 목록에')
+  await expect(garage.addCli('x', { manager: 'npm', id: 'none' })).rejects.toThrow('찾지 못했습니다')
+  await expect(garage.addCli('x', { manager: 'npm', id: '--version' })).rejects.toThrow('올바르지 않습니다')
+  await expect(garage.addCli('x', { manager: 'winget', id: 'a.b & calc' })).rejects.toThrow('올바르지 않습니다')
+})
+
+it('패키지 목록은 겹쳐 묻지 않고, 바뀌었을 때만 다시 읽는다', async () => {
+  const { garage, calls } = await setup({}, { store })
+  const reads = () => calls.filter((call) => call.startsWith('winget list')).length
+  await Promise.all([garage.listClis(), garage.listClis()])
+  expect(reads()).toBe(1)
+  expect((await garage.listClis(true)).complete).toBe(true)
+  await garage.changeCli('ffmpeg', 'install', FFMPEG)
+  expect((await garage.listClis(true)).complete).toBe(false)
+  expect(reads()).toBe(1)
+  await garage.listClis()
+  await garage.changeCli('ffmpeg', 'remove', FFMPEG)
+  expect(reads()).toBe(2)
+})

@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { NATURES } from '../shared/summary'
+import type { Package } from '../shared/clis'
 import type { GarageApi, Reply } from '../shared/api'
 import type { Garage } from './garage'
 import { isObject } from './safety/config-file'
@@ -48,6 +49,14 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
     },
     remove: (itemId, withData) => garage.remove(text(itemId), flag(withData)),
     listClis: (quick) => garage.listClis(flag(quick)),
+    changeCli: async (command, action, shown) => {
+      if (action !== 'install' && action !== 'remove') throw new Error('잘못된 요청입니다.')
+      return garage.changeCli(text(command), action, packageOf(shown))
+    },
+    addCli: async (command, target) => {
+      return garage.addCli(text(command), packageOf(target))
+    },
+    dropCli: (command) => garage.dropCli(text(command)),
     setNeed: (itemId, name, needed) => garage.setNeed(text(itemId), text(name), flag(needed)),
     listTrash: () => garage.listTrash(),
     restoreTrash: (trashId) => garage.restoreTrash(text(trashId)),
@@ -110,6 +119,12 @@ async function open(folder: string): Promise<void> {
 function text(value: unknown): string {
   if (typeof value !== 'string') throw new Error('잘못된 요청입니다.')
   return value
+}
+
+function packageOf(value: unknown): Package {
+  const manager = isObject(value) ? value['manager'] : undefined
+  if (!isObject(value) || (manager !== 'winget' && manager !== 'npm')) throw new Error('잘못된 요청입니다.')
+  return { manager, id: text(value['id']) }
 }
 
 const optional = (value: unknown): string | undefined => (value === undefined ? undefined : text(value))

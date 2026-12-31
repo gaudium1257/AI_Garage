@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { CliReport, Need } from '../../shared/clis'
+import type { Cli, CliReport, Need } from '../../shared/clis'
 import type { Item } from '../../shared/items'
 import type { Attempt } from './App'
 
@@ -7,11 +7,15 @@ interface Props {
   item: Item
   needs: Need[]
   setNeeds(needs: CliReport['needs']): void
+  clis: Cli[]
+  changing: string | null
+  askInstall(cli: Cli): void
   attempt: Attempt
 }
 
 /** 스킬에 필요한 프로그램과 MCP. 추정이라 틀릴 수 있어 고칠 수 있게 한다. */
-export function NeedsSection({ item, needs, setNeeds, attempt }: Props) {
+export function NeedsSection({ item, needs, setNeeds, clis, changing, askInstall, attempt }: Props) {
+  const installable = (need: Need) => (need.kind === 'cli' && need.missing ? clis.find((cli) => cli.command === need.name && !cli.installed && cli.package) : undefined)
   const [name, setName] = useState('')
   const change = (target: string, needed: boolean) =>
     attempt(async () => setNeeds(await window.garage.setNeed(item.id, target, needed)))
@@ -28,6 +32,11 @@ export function NeedsSection({ item, needs, setNeeds, attempt }: Props) {
               {need.missing ? <em>없음</em> : <span className="dim">있음</span>}
               {need.added && <span className="dim">, 직접 추가</span>}
             </span>
+            {installable(need) && (
+              <button className="link" aria-label={`${need.name} 설치`} disabled={changing !== null} onClick={() => askInstall(installable(need)!)}>
+                {changing === need.name ? '설치하는 중' : '설치'}
+              </button>
+            )}
             <button className="link" aria-label={`${need.name} 필요 없음`} onClick={() => void change(need.name, false)}>
               빼기
             </button>

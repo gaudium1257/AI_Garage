@@ -1,16 +1,28 @@
-import type { ReactNode } from 'react'
-import type { Cli, CliReport } from '../../shared/clis'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import type { Cli, CliAction, CliReport, Manager } from '../../shared/clis'
 import type { Item } from '../../shared/items'
+import type { Attempt } from './App'
 
 interface Props {
   report: CliReport | null
   loading: boolean
   items: Item[]
-  refresh(): void
+  /** `packages`가 false면 패키지 목록은 다시 읽지 않는다. */
+  refresh(packages?: boolean): Promise<void>
+  attempt: Attempt
+  /** 설치하거나 지우는 중인 프로그램 */
+  changing: string | null
+  ask(cli: Cli, action: CliAction): void
 }
 
 /** 터미널에서 쓰는 프로그램. 켜고 끄는 것이 없어 설치 여부와 쓰는 곳을 보여 준다. */
-export function CliScreen({ report, loading, items, refresh }: Props) {
+export function CliScreen({ report, loading, items, refresh, attempt, changing, ask }: Props) {
+  const drop = (cli: Cli) =>
+    attempt(async () => {
+      await window.garage.dropCli(cli.command)
+      void refresh(false)
+      return { text: `${cli.command}: 목록에서 뺐습니다. 프로그램은 그대로 있습니다.` }
+    })
   const users = (cli: Cli) =>
     items.filter((item) => report?.needs[item.id]?.some((need) => need.kind === 'cli' && need.name === cli.command)).map((item) => item.name)
   const missing = report?.clis.filter((cli) => !cli.installed && users(cli).length > 0) ?? []
@@ -22,7 +34,7 @@ export function CliScreen({ report, loading, items, refresh }: Props) {
         {about}
         <ul className="records">
           {clis.map((cli) => (
-            <Row key={cli.command} cli={cli} users={users(cli)} complete={report!.complete} />
+            <Row key={cli.command} cli={cli} users={users(cli)} complete={report!.complete} changing={changing} ask={ask} drop={drop} />
           ))}
         </ul>
       </>
@@ -33,7 +45,7 @@ export function CliScreen({ report, loading, items, refresh }: Props) {
       <h2>CLI</h2>
       <p className="dim">클로드가 터미널에서 명령어로 쓰는 프로그램입니다. 켜고 끄는 것은 없습니다.</p>
       <div className="buttons">
-        <button className="act" disabled={loading} onClick={refresh}>
+        <button className="act" disabled={loading} onClick={() => void refresh()}>
           {loading ? '확인하는 중' : '새로 고침'}
         </button>
       </div>
@@ -48,11 +60,59 @@ export function CliScreen({ report, loading, items, refresh }: Props) {
       )}
       {group('주요 개발 도구', rest.filter((cli) => cli.group === 'main'))}
       {group('스킬이 쓰는 다른 프로그램', rest.filter((cli) => cli.group === 'used'))}
+      {group('직접 추가한 것', rest.filter((cli) => cli.group === 'added'))}
+      <AddForm attempt={attempt} refresh={refresh} />
     </main>
   )
 }
 
-function Row({ cli, users, complete }: { cli: Cli; users: string[]; complete: boolean }) {
+function AddForm({ attempt, refresh }: Pick<Props, 'attempt' | 'refresh'>) {
+  const [command, setCommand] = useState('')
+  const [manager, setManager] = useState<Manager>('winget')
+  const [id, setId] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function add(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    const done = await attempt(async () => {
+      await window.garage.addCli(command, { manager, id })
+      void refresh(false)
+      return { text: `${command.trim()}: 목록에 더했습니다. 설치하려면 설치를 누르세요.` }
+    })
+    setBusy(false)
+    if (!done) return
+    setCommand('')
+    setId('')
+  }
+
+  return (
+    <>
+      <h3>직접 추가</h3>
+      <form className="address" onSubmit={add}>
+        <input aria-label="명령어 이름" placeholder="명령어. 예: typst" value={command} onChange={(event) => setCommand(event.target.value)} />
+        <select aria-label="설치 방법" value={manager} onChange={(event) => setManager(event.target.value as Manager)}>
+          <option>winget</option>
+          <option>npm</option>
+        </select>
+        <input aria-label="패키지 이름" placeholder={manager === 'winget' ? '패키지. 예: Typst.Typst' : '패키지. 예: typescript'} value={id} onChange={(event) => setId(event.target.value)} />
+        <button className="act" disabled={busy || !command.trim() || !id.trim()}>
+          {busy ? '확인하는 중' : '추가'}
+        </button>
+      </form>
+      <p className="dim">목록에 더하기만 하고 바로 설치하지는 않습니다.</p>
+    </>
+  )
+}
+
+interface RowProps extends Pick<Props, 'changing' | 'ask'> {
+  cli: Cli
+  users: string[]
+  complete: boolean
+  drop(cli: Cli): void
+}
+
+function Row({ cli, users, complete, changing, ask, drop }: RowProps) {
   const how = cli.managed ? `${cli.package!.manager}으로 설치됨` : !cli.installed ? undefined : complete ? '다른 방법으로 설치됨' : '설치한 방법을 확인하는 중'
   const shown = users.length > 3 ? `${users.slice(0, 3).join(', ')} 외 ${users.length - 3}개` : users.join(', ')
   return (
@@ -64,6 +124,23 @@ function Row({ cli, users, complete }: { cli: Cli; users: string[]; complete: bo
           {how && <span title={cli.path}>{how}</span>}
           {users.length > 0 && <span title={users.join(', ')}>쓰는 스킬: {shown}</span>}
         </span>
+      </span>
+      <span className="buttons">
+        {!cli.installed && cli.package && (
+          <button className="act" disabled={!complete || changing !== null} aria-label={`${cli.command} 설치`} onClick={() => ask(cli, 'install')}>
+            {changing === cli.command ? '설치하는 중' : '설치'}
+          </button>
+        )}
+        {cli.managed && cli.command !== 'claude' && (
+          <button className="act danger" disabled={changing !== null} aria-label={`${cli.command} 삭제`} onClick={() => ask(cli, 'remove')}>
+            {changing === cli.command ? '삭제하는 중' : '삭제'}
+          </button>
+        )}
+        {cli.group === 'added' && (
+          <button className="act" disabled={changing !== null} aria-label={`${cli.command} 목록에서 빼기`} onClick={() => drop(cli)}>
+            목록에서 빼기
+          </button>
+        )}
       </span>
     </li>
   )

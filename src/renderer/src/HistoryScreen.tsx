@@ -46,7 +46,7 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
         {entries?.map((entry) => (
           <li key={entry.id}>
             <span>
-              <b>{entry.name}</b> {entry.kind !== 'preset' && KIND_NAMES[entry.kind]} {ACTIONS[entry.action]}
+              <b>{entry.name}</b> {entry.kind === 'cli' ? 'CLI' : entry.kind !== 'preset' && KIND_NAMES[entry.kind]} {ACTIONS[entry.action]}
               <span className="dim block">
                 {formatTime(entry.at)}
                 {entry.project && `, ${folderName(entry.project)} 프로젝트에서만`}

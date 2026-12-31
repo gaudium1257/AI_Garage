@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
 import type { Found, McpHit, McpPreview, McpRequest, PluginHit, SkillHit } from '../shared/explore'
 import type { InstallPreview, InstallResult, Inspection } from '../shared/install'
-import type { CliReport } from '../shared/clis'
+import type { CliAction, CliReport, Package } from '../shared/clis'
 import type { Inventory, Item } from '../shared/items'
 import type { Preset, PresetPreview } from '../shared/presets'
 import type { Choice, Project, ProjectState } from '../shared/projects'
@@ -51,7 +51,7 @@ export class Garage {
     private readonly registry = new McpRegistry(() => Promise.reject(new Error('연결 없음'))),
     programs: Programs = realPrograms(dataFolder)
   ) {
-    this.clis = new Clis(join(dataFolder, 'needs.json'), programs)
+    this.clis = new Clis(join(dataFolder, 'needs.json'), join(dataFolder, 'clis.json'), programs)
     this.history = new History(join(dataFolder, 'history.json'))
     this.records = new SkillRecords(join(dataFolder, 'skills.json'))
     this.presets = new Presets(join(dataFolder, 'presets.json'))
@@ -278,6 +278,21 @@ export class Garage {
   /** 몇 초 걸리므로 다른 작업을 막지 않는다. 마지막으로 보여 준 목록을 기준으로 한다. */
   listClis(quick = false): Promise<CliReport> {
     return this.clis.report(this.items, quick)
+  }
+
+  /** 몇 분 걸릴 수 있어 다른 작업을 막지 않는다. 돌려주는 글은 더 알려 줄 것 */
+  async changeCli(command: string, action: CliAction, shown: Package): Promise<string> {
+    const note = await this.clis.change(command, action, shown)
+    await this.inOrder(() => this.history.add({ itemId: `cli:${command}`, kind: 'cli', name: command, action }))
+    return note
+  }
+
+  addCli(command: string, target: Package): Promise<void> {
+    return this.clis.add(command, target)
+  }
+
+  dropCli(command: string): Promise<void> {
+    return this.clis.drop(command)
   }
 
   /** 스킬에 필요한 것의 추정을 고친다. */
