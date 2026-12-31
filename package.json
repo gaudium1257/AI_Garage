@@ -14,6 +14,7 @@
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:claude": "vitest run --config vitest.claude.config.mts",
     "dist": "npm run build && electron-builder --win --publish never"
   },
   "build": {

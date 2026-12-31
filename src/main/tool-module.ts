@@ -1,6 +1,21 @@
-import type { Inventory } from '../shared/items'
+import type { Inventory, ItemKind } from '../shared/items'
+
+export interface Applied {
+  kind: ItemKind
+  name: string
+  /** 바꾸기 전 값. 기록에 저장했다가 되돌릴 때 `restore`에 그대로 넘긴다. */
+  before: unknown
+}
 
 /** AI 도구마다 하나씩 만드는 모듈의 공통 틀. 화면과 백업은 이 틀만 안다. */
 export interface ToolModule {
+  /** 이 모듈이 바꾸는 설정 파일. 파일 전체 되돌리기의 대상이다. */
+  readonly settingsFile: string
   list(): Promise<Inventory>
+  /** 이미 원하는 상태면 null */
+  setEnabled(id: string, enabled: boolean): Promise<Applied | null>
+  restore(id: string, before: unknown): Promise<void>
 }
+
+/** 도구가 예상과 다르게 동작했다는 뜻. 이 오류가 나면 앱은 더 쓰지 않고 읽기만 한다. */
+export class UnexpectedToolResult extends Error {}
