@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Inventory, Item } from '../../shared/items'
+import type { SummaryReport } from '../../shared/summary'
 import type { UpdateReport } from '../../shared/updates'
 import { HistoryScreen } from './HistoryScreen'
 import { InstallScreen } from './InstallScreen'
@@ -23,18 +24,40 @@ export function App() {
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const [updates, setUpdates] = useState<UpdateReport>({ statuses: {} })
+  const [summaries, setSummaries] = useState<SummaryReport | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
+
+  const summarizing = useRef(false)
+
+  /** 켜져 있으면 새로 생기거나 바뀐 것만 요약한다. */
+  const summarize = useCallback(async () => {
+    if (summarizing.current) return
+    summarizing.current = true
+    try {
+      let report = await window.garage.listSummaries()
+      setSummaries(report)
+      while (report.mode === 'on' && report.waiting > 0) {
+        report = await window.garage.summarizeNext()
+        setSummaries(report)
+      }
+    } catch (error) {
+      setNotice({ text: `요약하지 못해 원문을 보여 줍니다. ${messageOf(error)}`, error: true })
+    } finally {
+      summarizing.current = false
+    }
+  }, [])
 
   const refresh = useCallback(async () => {
     setLoading(true)
     try {
       setInventory(await window.garage.list())
+      void summarize()
     } catch (error) {
       setNotice({ text: messageOf(error), error: true })
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [summarize])
 
   useEffect(() => {
     // 목록을 먼저 보여 준 뒤에 확인한다. 실패해도 방해하지 않는다.
@@ -58,6 +81,13 @@ export function App() {
       return false
     }
   }, [])
+
+  const setSummaryMode = (on: boolean) =>
+    attempt(async () => {
+      setSummaries(await window.garage.setSummaryMode(on))
+      void summarize()
+      if (!on) return { text: '원문을 그대로 보여 줍니다. 설정에서 언제든 켤 수 있습니다.' }
+    })
 
   async function toggle(id: string, enabled: boolean) {
     const item = inventory?.items.find((candidate) => candidate.id === id)
@@ -129,7 +159,7 @@ export function App() {
       ) : screen === 'install' ? (
         <InstallScreen attempt={attempt} refreshItems={refreshAll} />
       ) : screen === 'settings' ? (
-        <SettingsScreen attempt={attempt} updates={updates} setUpdates={setUpdates} />
+        <SettingsScreen attempt={attempt} updates={updates} setUpdates={setUpdates} summaries={summaries} setSummaryMode={setSummaryMode} />
       ) : (
         <InstalledScreen
           filter={screen}
@@ -139,6 +169,9 @@ export function App() {
           toggle={toggle}
           remove={remove}
           updates={updates}
+          summaries={summaries}
+          setSummaries={setSummaries}
+          setSummaryMode={setSummaryMode}
           refreshAll={refreshAll}
           refresh={refresh}
           attempt={attempt}

@@ -32,6 +32,8 @@ export interface ToolModule {
   setEnabled(id: string, enabled: boolean): Promise<Applied | null>
   restore(id: string, before: unknown): Promise<void>
   installSkill(from: string, name: string): Promise<void>
+  /** AI에게 글로만 묻는다. 도구는 모두 막는다. 사용량이 든다. */
+  ask(prompt: string): Promise<string>
   /** 삭제할 수 있는 스킬이면 그 폴더. 아니면 이유를 오류로 알린다. */
   skillFolder(id: string): Promise<{ name: string; folder: string }>
   /** 스킬이 원래 있어야 할 자리 */
