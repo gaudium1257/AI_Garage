@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ko" data-theme="light" data-v="A">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Garage 설치됨 화면 시안</title>
+<style>
+*{box-sizing:border-box}
+html{color-scheme:light;word-break:keep-all}
+html[data-theme=dark]{color-scheme:dark}
+html{--page:#cfd4d8;--pageink:#20262b}
+html[data-theme=dark]{--page:#0f1215;--pageink:#dfe4e8}
+body{margin:0;min-height:100vh;background:var(--page);color:var(--pageink);font:14px/1.5 "Segoe UI Variable Text","Segoe UI","Malgun Gothic",sans-serif;display:flex;flex-direction:column;align-items:center;padding:14px;gap:12px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.picker{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%;max-width:1200px}
+.picker button{border:1px solid currentColor;background:none;border-radius:6px;padding:5px 14px}
+.picker button[aria-pressed=true]{background:var(--pageink);color:var(--page)}
+.picker span{flex:1;min-width:200px}
+.app{width:100%;max-width:1200px;height:min(740px,calc(100vh - 80px));min-height:560px;background:var(--bg);color:var(--ink);border-radius:9px;overflow:hidden;display:grid;position:relative;border:1px solid var(--line);box-shadow:0 18px 50px #0005}
+.app :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.app h1,.app h2,.app h3,.app p,.app dl,.app dd{margin:0}
+.scroll{overflow:auto;min-height:0}
+.search{background:var(--field);border:1px solid var(--line);border-radius:6px;padding:7px 12px;min-width:0;width:100%}
+.search::placeholder{color:var(--dim)}
+.scope{background:var(--field);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+.dim{color:var(--dim)}
+.badge{font-size:12px;border-radius:4px;padding:1px 7px;background:var(--warnbg);color:var(--warn);white-space:nowrap}
+.act{border:1px solid var(--line);background:var(--field);border-radius:6px;padding:7px 14px}
+.act.danger{color:var(--danger)}
+.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:8px;padding:10px 12px 10px 18px;display:flex;gap:18px;align-items:center;box-shadow:0 6px 24px #0006;max-width:90%}
+.toast button{background:none;border:0;font-weight:700;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.detail dl{display:grid;grid-template-columns:auto 1fr;gap:7px 16px}
+.detail dt{color:var(--dim)}
+.detail dd{overflow-wrap:anywhere}
+.detail .btns{display:flex;gap:8px;flex-wrap:wrap}
+.empty{padding:50px 20px;text-align:center;color:var(--dim)}
+.lock{color:var(--dim);font-size:13px;white-space:nowrap}
+
+/* A 공구 벽 */
+[data-v=A]{--bg:#d5ddd8;--ink:#18231f;--dim:#4f5f58;--line:#a9b7b0;--field:#eef2ef;--focus:#0b57c2;--warnbg:#18231f;--warn:#ffd23d;--danger:#a3211b;--hole:#b3c0b9;--tool:#ffc814;--toolink:#18231f;--card:#eef2ef}
+[data-v=A][data-theme=dark]{--bg:#1f2b27;--ink:#e6eeea;--dim:#9db0a7;--line:#465851;--field:#2a3833;--focus:#8ab8ff;--warnbg:#e6eeea;--warn:#5c4500;--danger:#ff9d94;--hole:#141d1a;--card:#2a3833}
+.A{grid-template:auto 1fr/1fr 310px;font-family:Bahnschrift,"Malgun Gothic",sans-serif}
+.A header{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(120px,1fr) auto;gap:18px;align-items:center;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+.A header h1{font-size:22px;font-weight:700}
+.A nav{grid-column:1/-1;display:flex;gap:4px;flex-wrap:wrap}
+.A nav button{border:0;background:none;padding:5px 12px;border-radius:5px}
+.A nav button[aria-current=true]{background:var(--ink);color:var(--bg)}
+.A nav i{flex:1}
+.wall{padding:18px 22px 80px;background:radial-gradient(circle,var(--hole) 2.6px,transparent 3px) 0 0/22px 22px}
+.wall h2{font-size:17px;margin:0 0 10px;display:inline-block;background:var(--bg);padding:0 8px 0 0}
+.tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:14px;margin-bottom:24px}
+.tool{position:relative;border-radius:8px;border:2px solid transparent;background:var(--card);min-height:188px;display:flex;flex-direction:column}
+.tool .pick{all:unset;box-sizing:border-box;cursor:pointer;padding:34px 12px 4px;flex:1;text-align:center;border-radius:6px}
+.tool .pick:focus-visible{outline:3px solid var(--focus)}
+.tool svg{width:58px;height:58px;display:block;margin:0 auto 8px;fill:var(--tool);stroke:var(--toolink);stroke-width:1.6;stroke-linejoin:round}
+[data-theme=dark] .tool svg{stroke:#1f2b27}
+.tool b{display:block;font-size:15px;line-height:1.25;overflow-wrap:anywhere}
+.tool .badge{position:absolute;top:8px;right:8px;font-size:11px}
+.tool.off{background:var(--bg);border:2px dashed var(--line)}
+.tool.off svg{fill:none;stroke:var(--dim);stroke-dasharray:2.5 2}
+.tool.off b{color:var(--dim);font-weight:400}
+.tool.sel{border:2px solid var(--ink)}
+.tool .sw{margin:6px 10px 10px;border:1px solid var(--line);background:var(--field);border-radius:5px;padding:4px}
+.tool .sw[aria-checked=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tool .lock{margin:6px 10px 12px;text-align:center}
+.A .detail{background:var(--card);border-left:1px solid var(--line);padding:22px 20px;display:flex;flex-direction:column;gap:16px}
+.A .detail h2{font-size:26px;line-height:1.15;overflow-wrap:anywhere}
+
+/* B 배전반 */
+[data-v=B]{--bg:#e4e8ee;--ink:#14233a;--dim:#53627a;--line:#b9c3d1;--field:#f6f8fb;--focus:#7a2bd6;--warnbg:#ffe0a8;--warn:#5f3b00;--danger:#a51d2d;--live:#0a7d4b;--dead:#98a4b5;--box:#f6f8fb}
+[data-v=B][data-theme=dark]{--bg:#121c2b;--ink:#e3eaf5;--dim:#94a5bf;--line:#33435c;--field:#1c293c;--focus:#c69bff;--warnbg:#5b4310;--warn:#ffe2a6;--danger:#ff9aa5;--live:#37d18c;--dead:#55657e;--box:#1a2639}
+.B{grid-template:auto 1fr/1fr 330px;font-family:"Segoe UI Variable Text","Segoe UI","Malgun Gothic",sans-serif}
+.B header{grid-column:1/-1;display:flex;gap:14px;align-items:center;padding:14px 22px}
+.B header h1{font-size:18px;white-space:nowrap}
+.B nav{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--field);flex:none}
+.B nav button{border:0;border-right:1px solid var(--line);background:none;padding:7px 12px}
+.B nav button:last-child{border:0}
+.B nav button[aria-current=true]{background:var(--ink);color:var(--bg)}
+.panel{margin:0 0 0 22px;padding:10px 20px 80px 0;position:relative}
+.panel h2{font-size:14px;color:var(--dim);margin:14px 0 6px 56px;font-weight:600}
+.circuit{position:relative;padding-left:56px}
+.circuit::before{content:"";position:absolute;left:18px;top:-40px;bottom:0;width:4px;background:var(--ink)}
+.circuit:first-of-type::before{top:0}
+.breaker{position:relative;display:grid;grid-template-columns:96px 1fr auto;gap:14px;align-items:center;background:var(--box);border:1px solid var(--line);border-radius:6px;margin-bottom:8px;padding:8px 14px 8px 8px}
+.breaker::before{content:"";position:absolute;left:-36px;width:36px;top:50%;height:4px;margin-top:-2px;background:var(--dead)}
+.on>.breaker::before{background:var(--live)}
+.sel>.breaker{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.lever{border:1px solid var(--line);background:var(--bg);height:38px;border-radius:5px;padding:3px;display:grid;grid-template-columns:1fr 1fr;width:96px}
+.lever span{border-radius:3px;display:grid;place-items:center;font-size:12.5px;font-weight:600;color:transparent}
+.lever[aria-checked=true] span:last-child{background:var(--live);color:var(--box)}
+.lever[aria-checked=false] span:first-child{background:var(--dead);color:#10192a}
+.breaker .pick{all:unset;cursor:pointer;min-width:0}
+.breaker .pick:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:3px}
+.breaker b{font-size:15px;margin-right:8px}
+.breaker p{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.subs{margin:-2px 0 14px 46px;padding:2px 0 0;list-style:none;border-left:3px solid var(--dead)}
+.on>.subs{border-color:var(--live)}
+.subs li{position:relative;padding:3px 0 3px 26px}
+.subs li::before{content:"";position:absolute;left:0;top:50%;width:18px;height:3px;background:inherit;border-top:3px solid var(--dead)}
+.on>.subs li::before{border-color:var(--live)}
+.off>.subs{color:var(--dim)}
+.expand{border:0;background:none;color:var(--dim);padding:6px;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.B .detail{padding:16px 24px 24px;margin:0 16px 16px 0;background:var(--box);border:1px solid var(--line);border-radius:6px;display:flex;flex-direction:column;gap:16px}
+.B .detail h2{font-size:22px}
+
+/* C 작업대 */
+[data-v=C]{--bg:#fff;--ink:#1b1b1f;--dim:#62626b;--line:#e2e2e8;--field:#fff;--focus:#1b1b1f;--warnbg:#e8e4ff;--warn:#43309b;--danger:#b3261e;--side:#f3f3f7;--accent:#5b45c9;--hover:#f3f3f7;--seld:#ebe8fb}
+[data-v=C][data-theme=dark]{--bg:#212126;--ink:#efeff3;--dim:#a5a5b0;--line:#393941;--field:#2a2a31;--focus:#fff;--warnbg:#3b3366;--warn:#dcd4ff;--danger:#ffb0a8;--side:#19191d;--accent:#a493ff;--hover:#2a2a31;--seld:#332e52}
+.C{grid-template:1fr/196px 1fr 330px;font-family:"Segoe UI Variable Text","Segoe UI","Malgun Gothic",sans-serif}
+.C nav{background:var(--side);padding:16px 10px;display:flex;flex-direction:column;gap:2px}
+.C nav h1{font-size:16px;padding:0 12px 14px}
+.C nav button{border:0;background:none;text-align:left;padding:7px 12px;border-radius:6px;display:flex;justify-content:space-between}
+.C nav button.child{padding-left:26px}
+.C nav button:hover{background:var(--hover)}
+.C nav button[aria-current=true]{background:var(--seld);font-weight:600}
+.C nav hr{width:100%;border:0;border-top:1px solid var(--line);margin:10px 0}
+.C main{display:grid;grid-template-rows:auto 1fr;min-height:0;min-width:0}
+.C .bar{display:flex;gap:10px;padding:14px 18px}
+.C .list{padding:0 10px 80px}
+.C .list h2{font-size:13px;color:var(--dim);font-weight:600;padding:12px 10px 4px}
+.C .row{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:8px 10px;border-radius:7px}
+.C .row:hover{background:var(--hover)}
+.C .row.sel{background:var(--seld)}
+.C .row .pick{all:unset;cursor:pointer;min-width:0}
+.C .row .pick:focus-visible{outline:3px solid var(--focus);border-radius:4px}
+.C .row b{font-weight:600}
+.C .row p{color:var(--dim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.C .row.off b{color:var(--dim);font-weight:400}
+.C .sw{border:0;background:none;display:flex;gap:8px;align-items:center;padding:4px;font-size:13px;border-radius:6px}
+.C .sw::after{content:"";width:38px;height:20px;border-radius:10px;border:1.5px solid var(--dim);background:radial-gradient(circle at 9px 50%,var(--dim) 5px,transparent 5.6px)}
+.C .sw[aria-checked=true]::after{border-color:var(--accent);background:radial-gradient(circle at 26px 50%,var(--bg) 6px,transparent 6.6px) var(--accent)}
+.C .detail{border-left:1px solid var(--line);padding:22px;display:flex;flex-direction:column;gap:18px}
+.C .detail h2{font-size:21px}
+@media(max-width:1000px){.A{grid-template-columns:1fr 260px}.B{grid-template-columns:1fr 270px}.C{grid-template-columns:150px 1fr 250px}.B header{flex-wrap:wrap;gap:10px 14px}.B nav:last-child{margin-left:auto}.B header .search{order:1;width:auto;flex:1}.B header .scope{order:1}}
+</style>
+<div class="picker" role="group" aria-label="시안 고르기">
+  <button data-pick="A">A 공구 벽</button><button data-pick="B">B 배전반</button><button data-pick="C">C 작업대</button>
+  <span id="note"></span><button id="theme"></button>
+</div>
+<div id="app"></div>
+<script>
+const KINDS={skill:'스킬',plugin:'플러그인',mcp:'MCP'}
+const T={ability:'능력 추가',habit:'습관 교정',knowledge:'전문 지식',flow:'작업 절차'}
+const ITEMS=[
+ ['earshot','skill','효과음을 만들고, 소리를 듣고 판단합니다','ability',1,{needs:'ffmpeg',source:'출처 모름'}],
+ ['real-sfx','skill','영상에 실제 녹음된 효과음을 맞춰 넣습니다','ability',1,{badge:'업데이트 있음',needs:'ffmpeg'}],
+ ['real-sound','skill','코드로 만든 영상에 사실적인 소리를 입힙니다','ability',1,{needs:'ffmpeg'}],
+ ['ponytail','skill','꼭 필요한 만큼만 고치게 합니다','habit',1,{}],
+ ['unity-mcp-skill','skill','Unity 편집기를 조작하는 방법을 알려 줍니다','flow',0,{badge:'필요한 것 없음',needs:'unity-mcp (MCP)'}],
+ ['pdf','skill','PDF를 읽고, 합치고, 새로 만듭니다','ability',1,{lock:'계정에서 동기화됨',where:'claude.ai의 스킬 설정',source:'claude.ai 계정'}],
+ ['figma','plugin','Figma 디자인을 읽고 코드로 옮깁니다','ability',1,{subs:['figma-use','figma-design-to-code','figma-generate-design','figma (MCP)'],version:'2.2.211'}],
+ ['vercel','plugin','웹 앱을 배포하고 상태를 확인합니다','flow',1,{subs:['deploy','env-vars','ai-sdk','vercel (MCP)'],version:'0.56.0'}],
+ ['ui-ux-pro-max','plugin','화면 디자인의 기준과 자료를 줍니다','knowledge',0,{subs:['design-system','ui-styling','slides'],version:'2.13.0'}],
+ ['example-skills','plugin','디자인과 문서 작업용 예제 스킬 모음입니다','knowledge',1,{subs:['frontend-design','webapp-testing','mcp-builder'],version:'719bc4d'}],
+ ['chrome-devtools','mcp','크롬을 열어 웹 페이지를 검사합니다','ability',1,{lock:'지금은 보기만 가능',where:'Claude Code의 /mcp',source:'npx 명령으로 실행'}]
+].map(([name,kind,desc,trait,on,x])=>({name,kind,desc,trait,on:!!on,source:'github.com/example/'+name,...x}))
+const NOTES={A:'켠 도구는 벽에 걸려 있고, 끈 도구는 빈 자리 윤곽으로 남습니다.',B:'켜면 선에 전기가 흐릅니다. 플러그인을 끄면 안의 스킬도 함께 끊깁니다.',C:'Windows 기본 앱처럼 조용한 목록입니다. 글이 가장 많이 보입니다.'}
+const ICON={
+ ability:'M17 3a6 6 0 0 0-5.6 8L3 19.4 6.6 23l8.4-8.4A6 6 0 0 0 23 9l-3.6 2.4L15.6 9l.6-4.4z',
+ habit:'M2 9h22v8H2zM10 9v8M16 9v8M11.5 13h3',
+ knowledge:'M13 7C10 4 6 4 3 5v16c3-1 7-1 10 2 3-3 7-3 10-2V5c-3-1-7-1-10 2zM13 7v16',
+ flow:'M6 5h4a3 3 0 0 1 6 0h4v19H6zM10 12h6M10 16h6M10 20h4',
+ plugin:'M9 8V5h8v3h7v15H2V8zM2 14h8v3h6v-3h8',
+ mcp:'M9 2v6M17 2v6M5 8h16v5a8 8 0 0 1-6 7v5h-4v-5a8 8 0 0 1-6-7z'}
+const S={v:'A',kind:'all',q:'',sel:'earshot',open:new Set(['figma']),toast:null}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
+const shown=()=>ITEMS.filter(i=>(S.kind=='all'||i.kind==S.kind)&&(i.name+i.desc).toLowerCase().includes(S.q.toLowerCase()))
+const count=k=>ITEMS.filter(i=>k=='all'||i.kind==k).length
+const state=i=>i.on?'켜짐':'꺼짐'
+const sw=(i,cls,inner)=>i.lock?`<span class="lock">잠김</span>`:`<button class="${cls}" role="switch" aria-checked="${i.on}" aria-label="${esc(i.name)}" data-key="sw-${i.name}" data-sw="${i.name}">${inner??state(i)}</button>`
+const pick=(i,inner)=>`<button class="pick" data-key="p-${i.name}" data-sel="${i.name}">${inner}</button>`
+const badge=i=>i.badge?`<span class="badge">${i.badge}</span>`:''
+const search=()=>`<input class="search" data-key="q" type="search" placeholder="이름이나 설명으로 검색" aria-label="검색" value="${esc(S.q)}">`
+const scope=()=>`<select class="scope" data-key="scope" aria-label="범위"><option>PC 전체</option><option>프로젝트 고르기</option></select>`
+const kindBtns=c=>[['all','전체'],...Object.entries(KINDS)].map(([k,n])=>`<button class="${k=='all'?'':c}" data-key="k-${k}" data-kind="${k}" aria-current="${S.kind==k}"><span>${n} ${c?'':count(k)}</span>${c?`<span class="dim">${count(k)}</span>`:''}</button>`).join('')
+const more=()=>['탐색','프리셋','기록','설정'].map(n=>`<button data-key="m-${n}">${n}</button>`).join('')
+const groups=f=>{const h=Object.entries(KINDS).map(([k,n])=>{const l=shown().filter(i=>i.kind==k);return l.length?f(n,l):''}).join('');return h||`<p class="empty">"${esc(S.q)}"에 맞는 항목이 없습니다. 다른 이름으로 검색하거나 종류를 전체로 바꿔 보세요.</p>`}
+const cls=i=>`${i.on?'on':'off'} ${S.sel==i.name?'sel':''}`
+function detail(){const i=ITEMS.find(x=>x.name==S.sel);return `<aside class="detail scroll" aria-label="상세">
+ <div><h2>${esc(i.name)}</h2><p class="dim">${KINDS[i.kind]}, ${state(i)}</p></div><p>${esc(i.desc)}</p>
+ ${i.lock?`<p>${i.lock}. <b>${i.where}</b>에서 바꿀 수 있습니다.</p>`:''}
+ <dl><dt>성격</dt><dd>${T[i.trait]}</dd><dt>출처</dt><dd>${i.source}</dd>${i.version?`<dt>버전</dt><dd>${i.version}</dd>`:''}${i.needs?`<dt>필요한 것</dt><dd>${i.needs}</dd>`:''}${i.subs?`<dt>들어 있는 것</dt><dd>${i.subs.join(', ')}</dd>`:''}</dl>
+ <div class="btns">${i.badge=='업데이트 있음'?'<button class="act" data-key="up">업데이트</button>':''}<button class="act" data-key="fo">폴더 열기</button>${i.lock?'':'<button class="act danger" data-key="de">삭제</button>'}</div></aside>`}
+const VIEW={
+A:()=>`<header><h1>AI Garage</h1>${search()}${scope()}<nav aria-label="메뉴">${kindBtns('')}<i></i>${more()}</nav></header>
+ <main class="wall scroll">${groups((n,l)=>`<section><h2>${n}</h2><div class="tools">${l.map(i=>`<div class="tool ${cls(i)}">${pick(i,`<svg viewBox="0 0 26 26" aria-hidden="true"><path d="${ICON[i.kind=='skill'?i.trait:i.kind]}"/></svg><b>${esc(i.name)}</b>`)}${badge(i)}${sw(i,'sw')}</div>`).join('')}</div></section>`)}</main>${detail()}`,
+B:()=>`<header><h1>AI Garage</h1><nav aria-label="종류">${kindBtns('')}</nav>${search()}${scope()}<nav aria-label="메뉴">${more()}</nav></header>
+ <main class="panel scroll">${groups((n,l)=>`<h2>${n}</h2>${l.map(i=>`<div class="circuit ${cls(i)}"><div class="breaker">${i.lock?`<span class="lock" style="text-align:center">잠김</span>`:sw(i,'lever','<span>꺼짐</span><span>켜짐</span>')}${pick(i,`<b>${esc(i.name)}</b>${badge(i)}<p>${esc(i.desc)}</p>`)}${i.subs?`<button class="expand" data-key="e-${i.name}" data-open="${i.name}" aria-expanded="${S.open.has(i.name)}">${S.open.has(i.name)?'접기':i.subs.length+'개 보기'}</button>`:'<span></span>'}</div>${i.subs&&S.open.has(i.name)?`<ul class="subs">${i.subs.map(s=>`<li>${s}</li>`).join('')}</ul>`:''}</div>`).join('')}`)}</main>${detail()}`,
+C:()=>`<nav aria-label="메뉴"><h1>AI Garage</h1>${kindBtns('child')}<hr>${more()}</nav>
+ <main><div class="bar">${search()}${scope()}</div><div class="list scroll">${groups((n,l)=>`<h2>${n}</h2>${l.map(i=>`<div class="row ${cls(i)}">${pick(i,`<b>${esc(i.name)}</b><p>${esc(i.desc)}</p>`)}<span>${badge(i)}</span>${sw(i,'sw')}</div>`).join('')}`)}</div></main>${detail()}`}
+function render(){
+ const f=document.activeElement?.dataset?.key,box=document.querySelector('main .scroll,main.scroll'),y=box?.scrollTop??0
+ document.documentElement.dataset.v=S.v
+ app.innerHTML=`<div class="app ${S.v}">${VIEW[S.v]()}${S.toast?`<div class="toast" role="status"><span>${S.toast.text}</span><button data-key="undo" data-undo="${S.toast.name}">되돌리기</button></div>`:''}</div>`
+ app.style.cssText='width:100%;display:flex;justify-content:center'
+ const nb=document.querySelector('main .scroll,main.scroll');if(nb)nb.scrollTop=y
+ if(f)document.querySelector(`[data-key="${CSS.escape(f)}"]`)?.focus({preventScroll:true})
+ document.querySelectorAll('[data-pick]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pick==S.v))
+ note.textContent=NOTES[S.v];theme.textContent=document.documentElement.dataset.theme=='dark'?'밝은 모드로':'어두운 모드로'}
+let timer
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset
+ if(d.pick)S.v=d.pick
+ else if(b.id=='theme'){const h=document.documentElement;h.dataset.theme=h.dataset.theme=='dark'?'light':'dark'}
+ else if(d.kind)S.kind=d.kind
+ else if(d.sel)S.sel=d.sel
+ else if(d.open)S.open.has(d.open)?S.open.delete(d.open):S.open.add(d.open)
+ else if(d.sw){const i=ITEMS.find(x=>x.name==d.sw);i.on=!i.on;S.sel=i.name;S.toast={name:i.name,text:`${i.name}: ${state(i)}. 새 세션부터 적용됩니다`};clearTimeout(timer);timer=setTimeout(()=>{S.toast=null;render()},7000)}
+ else if(d.undo){const i=ITEMS.find(x=>x.name==d.undo);i.on=!i.on;S.toast=null}
+ else return
+ render()})
+document.addEventListener('input',e=>{if(e.target.dataset.key=='q'&&!e.isComposing){S.q=e.target.value;const p=e.target.selectionStart;render();document.querySelector('[data-key=q]').setSelectionRange(p,p)}})
+document.addEventListener('compositionend',e=>{if(e.target.dataset?.key=='q'){S.q=e.target.value;render()}})
+const p=new URLSearchParams(location.search);if(p.get('v'))S.v=p.get('v');if(p.get('t'))document.documentElement.dataset.theme=p.get('t')
+render()
+</script>
+</html>
