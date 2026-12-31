@@ -1,0 +1,51 @@
+import { mkdir } from 'node:fs/promises'
+import { app, ipcMain, shell } from 'electron'
+import type { GarageApi, Reply } from '../shared/api'
+import type { Garage } from './garage'
+
+type Handlers = { [Name in keyof GarageApi]: (...args: unknown[]) => Promise<unknown> }
+
+export function registerIpc(garage: Garage, backupFolder: string): void {
+  const handlers: Handlers = {
+    appVersion: async () => app.getVersion(),
+    list: () => garage.list(),
+    setEnabled: (itemId, enabled) => garage.setEnabled(text(itemId), flag(enabled)),
+    undo: (entryId) => garage.undo(text(entryId)),
+    listHistory: () => garage.listHistory(),
+    listBackups: () => garage.listBackups(),
+    restoreBackup: (backupId) => garage.restoreBackup(text(backupId)),
+    openItemFolder: async (itemId) => {
+      const folder = garage.folderOf(text(itemId))
+      if (!folder) throw new Error('열 수 있는 폴더가 없습니다.')
+      await open(folder)
+    },
+    openBackupFolder: async () => {
+      await mkdir(backupFolder, { recursive: true })
+      await open(backupFolder)
+    }
+  }
+  for (const [name, handler] of Object.entries(handlers)) {
+    ipcMain.handle(name, async (_event, ...args: unknown[]): Promise<Reply> => {
+      try {
+        return { ok: true, value: await handler(...args) }
+      } catch (error) {
+        return { ok: false, message: error instanceof Error ? error.message : String(error) }
+      }
+    })
+  }
+}
+
+async function open(folder: string): Promise<void> {
+  const problem = await shell.openPath(folder)
+  if (problem) throw new Error(`폴더를 열지 못했습니다. ${problem}`)
+}
+
+function text(value: unknown): string {
+  if (typeof value !== 'string') throw new Error('잘못된 요청입니다.')
+  return value
+}
+
+function flag(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw new Error('잘못된 요청입니다.')
+  return value
+}

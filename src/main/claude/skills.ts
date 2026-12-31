@@ -2,7 +2,9 @@ import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Item } from '../../shared/items'
 import { errorCode } from '../safety/atomic-write'
-import { isObject, readConfig } from '../safety/config-file'
+import type { Backups } from '../safety/backups'
+import { editConfig, isObject, readConfig, type JsonObject } from '../safety/config-file'
+import type { Applied } from '../tool-module'
 import type { ClaudePaths } from './paths'
 import { readSkillsIn, type SkillFile } from './skill-files'
 
@@ -60,4 +62,58 @@ async function syncedSkills(root: string): Promise<SkillFile[]> {
     accounts.filter((name) => !name.startsWith('.')).map((name) => readSkillsIn(join(root, name)))
   )
   return [...new Map(all.flat().map((skill) => [skill.name, skill])).values()]
+}
+
+const OVERRIDES = 'skillOverrides'
+
+/** `skillOverrides`가 원래 없었는지까지 기억해 되돌렸을 때 설정 값이 처음과 같게 한다. */
+interface SkillBefore {
+  hadOverrides: boolean
+  value?: unknown
+}
+
+const beforeOf = (settings: JsonObject, name: string): SkillBefore => {
+  const overrides = settings[OVERRIDES]
+  if (!isObject(overrides)) return { hadOverrides: false }
+  return { hadOverrides: true, value: Object.hasOwn(overrides, name) ? overrides[name] : undefined }
+}
+
+/** 값을 지울 때, 그 결과 비게 되는 `skillOverrides`도 함께 지울지 정한다. */
+function removal(settings: JsonObject, name: string, keepEmpty: boolean) {
+  const overrides = settings[OVERRIDES]
+  if (!isObject(overrides) || !Object.hasOwn(overrides, name)) return []
+  const alone = Object.keys(overrides).length === 1
+  return [{ path: alone && !keepEmpty ? [OVERRIDES] : [OVERRIDES, name], value: undefined }]
+}
+
+export async function setSkill(
+  paths: ClaudePaths,
+  backups: Backups,
+  name: string,
+  enabled: boolean
+): Promise<Applied | null> {
+  let before: SkillBefore = { hadOverrides: false }
+  let changed = false
+  await editConfig(paths.settings, backups, (settings) => {
+    before = beforeOf(settings, name)
+    changed = (before.value !== 'off') !== enabled
+    if (!changed) return []
+    // 적혀 있지 않은 스킬은 켜진 것이므로, 켤 때는 항목을 지운다.
+    return enabled ? removal(settings, name, false) : [{ path: [OVERRIDES, name], value: 'off' }]
+  })
+  return changed ? { kind: 'skill', name, before } : null
+}
+
+export async function restoreSkill(
+  paths: ClaudePaths,
+  backups: Backups,
+  name: string,
+  before: unknown
+): Promise<void> {
+  if (!isObject(before)) throw new Error('기록에 원래 값이 없어 되돌릴 수 없습니다.')
+  await editConfig(paths.settings, backups, (settings) =>
+    before['value'] === undefined
+      ? removal(settings, name, before['hadOverrides'] === true)
+      : [{ path: [OVERRIDES, name], value: before['value'] }]
+  )
 }

@@ -1,4 +1,18 @@
+import type { BackupEntry, HistoryEntry } from './history'
+import type { Inventory } from './items'
+
 /** 화면이 본체에 보낼 수 있는 요청 전부. 여기에 없는 것은 화면에서 할 수 없다. */
 export interface GarageApi {
   appVersion(): Promise<string>
+  list(): Promise<Inventory>
+  setEnabled(itemId: string, enabled: boolean): Promise<HistoryEntry | null>
+  undo(entryId: string): Promise<void>
+  listHistory(): Promise<HistoryEntry[]>
+  listBackups(): Promise<BackupEntry[]>
+  restoreBackup(backupId: string): Promise<void>
+  openItemFolder(itemId: string): Promise<void>
+  openBackupFolder(): Promise<void>
 }
+
+/** 오류 문구가 전달 과정에서 바뀌지 않도록 결과로 감싸 보낸다. */
+export type Reply = { ok: true; value: unknown } | { ok: false; message: string }

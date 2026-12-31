@@ -1,6 +1,8 @@
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import type { Item, Lock } from '../../shared/items'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
+import { readTextOrNull, type Backups } from '../safety/backups'
+import { UnexpectedToolResult } from '../tool-module'
 import type { RunClaude } from './cli'
 import type { ClaudePaths } from './paths'
 import { readSkill, readSkillsIn, type SkillFile } from './skill-files'
@@ -47,6 +49,41 @@ export async function readInstalled(run: RunClaude): Promise<Installed[]> {
       mcpServers: isObject(entry['mcpServers']) ? Object.keys(entry['mcpServers']) : []
     }
   })
+}
+
+/** 공식 명령으로 켜고 끈다. 이미 원하는 상태면 false */
+export async function setPlugin(
+  paths: ClaudePaths,
+  backups: Backups,
+  run: RunClaude,
+  pluginId: string,
+  enabled: boolean
+): Promise<boolean> {
+  const stateNow = async () =>
+    (await readInstalled(run)).find((plugin) => plugin.id === pluginId && plugin.scope === 'user')?.enabled
+  const now = await stateNow()
+  if (now === undefined) throw new Error('설치된 플러그인을 찾지 못했습니다. 목록을 새로 고치세요.')
+  if (now === enabled) return false
+
+  // 명령이 설정 파일을 고치므로, 망가진 파일이면 멈추고 아니면 백업부터 한다.
+  await readConfig(paths.settings)
+  const text = await readTextOrNull(paths.settings)
+  if (text !== null) await backups.save(paths.settings, text)
+
+  const result = await run(['plugin', enabled ? 'enable' : 'disable', pluginId, '--scope', 'user', '--json'])
+  if ((await stateNow()) === enabled) return true
+  if (result.code !== 0) throw new Error(failureOf(result.stdout))
+  throw new UnexpectedToolResult('Claude Code가 성공했다고 답했지만 플러그인 상태가 바뀌지 않았습니다.')
+}
+
+function failureOf(stdout: string): string {
+  try {
+    const answer: unknown = JSON.parse(stdout)
+    if (isObject(answer) && typeof answer['message'] === 'string') return `Claude Code의 답: ${answer['message']}`
+  } catch {
+    // 아래의 일반 문구를 쓴다.
+  }
+  return 'Claude Code가 플러그인 상태를 바꾸지 못했습니다.'
 }
 
 export async function listPlugins(paths: ClaudePaths, run: RunClaude): Promise<Item[]> {

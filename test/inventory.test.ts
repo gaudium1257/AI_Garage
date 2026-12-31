@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { ClaudeModule } from '../src/main/claude'
 import type { RunClaude } from '../src/main/claude/cli'
+import { Backups } from '../src/main/safety/backups'
 import { claudePaths } from '../src/main/claude/paths'
 import { fakeHome } from './fake-home'
 
@@ -11,7 +12,7 @@ const skill = (description: string, name = 'x') => `---\nname: ${name}\ndescript
 async function setup(files: Record<string, string | object>, plugins: object[] = []) {
   const root = await fakeHome(files)
   const run: RunClaude = async () => ({ code: 0, stdout: JSON.stringify(plugins), stderr: '' })
-  return { root, module: new ClaudeModule(claudePaths(root), run) }
+  return { root, module: new ClaudeModule(claudePaths(root), run, new Backups(join(root, 'backups'))) }
 }
 
 it('스킬을 폴더 이름으로 구분하고 켜짐 상태를 읽는다', async () => {
@@ -91,7 +92,7 @@ it('플러그인과 그 안의 스킬, MCP를 읽는다', async () => {
     plugin('full@m', 'p2', { scope: 'project' }),
     { id: 'tips@builtin', scope: 'user', enabled: true, version: 'unknown', displayName: 'Tips', summary: '도움말' }
   ]
-  const module = new ClaudeModule(claudePaths(root), async () => ({ code: 0, stdout: JSON.stringify(list), stderr: '' }))
+  const module = new ClaudeModule(claudePaths(root), async () => ({ code: 0, stdout: JSON.stringify(list), stderr: '' }), new Backups(join(root, 'backups')))
   const { items, problems } = await module.list()
   expect(problems).toEqual([])
   const by = Object.fromEntries(items.map((item) => [item.id, item]))
@@ -125,7 +126,7 @@ it('MCP의 키가 될 수 있는 값은 내보내지 않는다', async () => {
 
 it('한 종류를 읽지 못해도 나머지는 보여 준다', async () => {
   const root = await fakeHome({ 'settings.json': '{ 망가짐', '.claude.json': { mcpServers: { a: { command: 'x' } } } })
-  const module = new ClaudeModule(claudePaths(root), async () => ({ code: 0, stdout: '{"new":"format"}', stderr: '' }))
+  const module = new ClaudeModule(claudePaths(root), async () => ({ code: 0, stdout: '{"new":"format"}', stderr: '' }), new Backups(join(root, 'backups')))
   const { items, problems } = await module.list()
   expect(items.map((item) => item.id)).toEqual(['mcp:a'])
   expect(problems.map((problem) => problem.kind)).toEqual(['skill', 'plugin'])

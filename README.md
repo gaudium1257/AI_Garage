@@ -13,5 +13,6 @@ Node.js 24 이상이 필요합니다.
 | `npm install` | 필요한 패키지 설치 |
 | `npm run dev` | 개발 모드로 앱 실행 |
 | `npm test` | 테스트 |
+| `npm run test:claude` | 설치된 Claude Code로 실제 동작 확인. 임시 설정 폴더를 쓰고 로그인이나 사용량이 들지 않음 |
 | `npm run typecheck` | 타입 검사 |
 | `npm run dist` | Windows 설치 파일 만들기 |

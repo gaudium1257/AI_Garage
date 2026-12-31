@@ -1,5 +1,11 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain, session } from 'electron'
+import { app, BrowserWindow, session } from 'electron'
+import { ClaudeModule } from './claude'
+import { claudeRunner } from './claude/cli'
+import { claudePaths } from './claude/paths'
+import { Garage } from './garage'
+import { registerIpc } from './ipc'
+import { Backups } from './safety/backups'
 
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -40,7 +46,10 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit())
   void app.whenReady().then(() => {
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
-    ipcMain.handle('appVersion', () => app.getVersion())
+    const dataFolder = app.getPath('userData')
+    const backups = new Backups(join(dataFolder, 'backups'))
+    const claude = new ClaudeModule(claudePaths(), claudeRunner(dataFolder), backups)
+    registerIpc(new Garage(claude, backups, dataFolder), backups.directory)
     window = createWindow()
   })
 }

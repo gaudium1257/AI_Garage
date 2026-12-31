@@ -38,7 +38,7 @@ export function claudeRunner(cwd: string): RunClaude {
       ? [process.env['ComSpec'] ?? 'cmd.exe', ['/d', '/s', '/c', `""${path}" ${args.join(' ')}"`]]
       : [path, args]
     return new Promise((resolve, reject) => {
-      execFile(
+      const child = execFile(
         file,
         all,
         {
@@ -54,6 +54,7 @@ export function claudeRunner(cwd: string): RunClaude {
           else resolve({ code: Number(error?.code ?? 0), stdout, stderr })
         }
       )
+      child.stdin?.end()
     })
   }
 }

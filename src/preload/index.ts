@@ -1,8 +1,22 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { GarageApi } from '../shared/api'
+import type { GarageApi, Reply } from '../shared/api'
+
+async function call(name: keyof GarageApi, ...args: unknown[]): Promise<any> {
+  const reply: Reply = await ipcRenderer.invoke(name, ...args)
+  if (!reply.ok) throw new Error(reply.message)
+  return reply.value
+}
 
 const api: GarageApi = {
-  appVersion: () => ipcRenderer.invoke('appVersion')
+  appVersion: () => call('appVersion'),
+  list: () => call('list'),
+  setEnabled: (itemId, enabled) => call('setEnabled', itemId, enabled),
+  undo: (entryId) => call('undo', entryId),
+  listHistory: () => call('listHistory'),
+  listBackups: () => call('listBackups'),
+  restoreBackup: (backupId) => call('restoreBackup', backupId),
+  openItemFolder: (itemId) => call('openItemFolder', itemId),
+  openBackupFolder: () => call('openBackupFolder')
 }
 
 contextBridge.exposeInMainWorld('garage', api)
