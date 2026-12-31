@@ -5,6 +5,7 @@
   "description": "Claude Code 스킬, 플러그인, MCP 관리 앱",
   "private": true,
   "author": "gaudium1257",
+  "license": "MIT",
   "main": "out/main/index.js",
   "engines": {
     "node": ">=24"
@@ -24,6 +25,7 @@
     },
     "files": [
       "out/**",
+      "LICENSE",
       "package.json"
     ],
     "win": {

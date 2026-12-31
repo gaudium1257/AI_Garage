@@ -30,3 +30,7 @@ Node.js 24 이상이 필요합니다.
 | `npm run dist` | Windows 설치 파일 만들기 |
 
 기획과 결정은 [기획서](docs/기획서.md)에 있습니다.
+
+## 라이선스
+
+[MIT](LICENSE)
