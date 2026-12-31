@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
 import type { Found, McpHit, McpPreview, McpRequest, PluginHit, SkillHit } from '../shared/explore'
 import type { InstallPreview, InstallResult, Inspection } from '../shared/install'
+import type { CliReport } from '../shared/clis'
 import type { Inventory, Item } from '../shared/items'
 import type { Preset, PresetPreview } from '../shared/presets'
 import type { Choice, Project, ProjectState } from '../shared/projects'
@@ -9,6 +10,8 @@ import type { FoundText, Nature, SummaryReport } from '../shared/summary'
 import type { TrashEntry } from '../shared/trash'
 import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from '../shared/updates'
 import { History, isSuperseded, publicEntry, type PresetBefore } from './history'
+import { Clis } from './cli'
+import { realPrograms, type Programs } from './cli/programs'
 import { PluginSearch } from './explore/plugins'
 import { McpRegistry } from './explore/registry'
 import type { GitHub } from './install/github'
@@ -34,6 +37,7 @@ export class Garage {
   private readonly updater: Updater
   private readonly plugins: PluginSearch
   private readonly summaries: Summaries
+  private readonly clis: Clis
   private queue: Promise<unknown> = Promise.resolve()
   private readOnlyReason: string | undefined
   private shown = new Map<string, Item>()
@@ -44,8 +48,10 @@ export class Garage {
     dataFolder: string,
     private readonly github: GitHub,
     private readonly isOnline: () => boolean = () => true,
-    private readonly registry = new McpRegistry(() => Promise.reject(new Error('연결 없음')))
+    private readonly registry = new McpRegistry(() => Promise.reject(new Error('연결 없음'))),
+    programs: Programs = realPrograms(dataFolder)
   ) {
+    this.clis = new Clis(join(dataFolder, 'needs.json'), programs)
     this.history = new History(join(dataFolder, 'history.json'))
     this.records = new SkillRecords(join(dataFolder, 'skills.json'))
     this.presets = new Presets(join(dataFolder, 'presets.json'))
@@ -267,6 +273,20 @@ export class Garage {
   /** 받아 둔 임시 파일을 지운다. */
   async dispose(): Promise<void> {
     await Promise.all([this.installer.dispose(), this.updater.dispose()])
+  }
+
+  /** 몇 초 걸리므로 다른 작업을 막지 않는다. 마지막으로 보여 준 목록을 기준으로 한다. */
+  listClis(quick = false): Promise<CliReport> {
+    return this.clis.report(this.items, quick)
+  }
+
+  /** 스킬에 필요한 것의 추정을 고친다. */
+  setNeed(itemId: string, name: string, needed: boolean): Promise<CliReport['needs']> {
+    return this.inOrder(async () => {
+      if (!this.shown.has(itemId)) throw new Error('항목을 찾지 못했습니다. 목록을 새로 고치세요.')
+      await this.clis.setNeed(itemId, name, needed)
+      return this.clis.needsOf(this.items)
+    })
   }
 
   listTrash(): Promise<TrashEntry[]> {

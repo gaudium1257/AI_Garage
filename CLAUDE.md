@@ -31,3 +31,8 @@
 - `add-json`은 모르는 항목(`cwd` 등)을 말없이 버린다. 그래서 그런 MCP는 끄지 못하게 잠근다.
 - 프로젝트의 `.mcp.json`에 있는 MCP는 `.claude/settings.local.json`의 `disabledMcpjsonServers`에 이름을 넣으면 꺼진다.
 - `claude plugin list --available --json`에 나와도 받아 둔 `marketplace.json`에 없으면 이름으로 설치할 수 없다(`not_found`). 양쪽에 있으면 `marketplace.json`에 적힌 커밋이 설치된다.
+
+## 확인된 동작 (winget 1.30, npm 11)
+- `winget`의 출력은 Windows 언어마다 다르고 JSON이 없다. 제목을 읽지 말고 패키지 이름과 버전의 모양으로 찾는다. `list --source winget`은 약 5초 걸린다.
+- `npm ls -g --json`은 관계없는 문제로도 1로 끝난다. 읽을 수 있으면 쓴다.
+- Python이 없어도 Windows가 스토어를 여는 가짜 `python.exe`를 넣어 둔다. `findOnPath`가 건너뛴다.

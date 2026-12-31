@@ -210,5 +210,5 @@ it('풀면 지나치게 많은 파일이 나오는 저장소는 거절한다', a
 })
 
 it('코드로 적힌 명령만 필요한 프로그램으로 본다', () => {
-  expect(mentionedTools('go to the git page. `ffmpeg -i a` and\n```sh\ncd x && uv run a.py\n```\n`digit`').cli).toEqual(['uv', 'ffmpeg'])
+  expect(mentionedTools('go to the git page. `ffmpeg -i a` and\n```sh\ncd x && uv run a.py\n```\n`digit`').cli).toEqual(['ffmpeg', 'uv'])
 })
