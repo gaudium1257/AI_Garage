@@ -1,6 +1,7 @@
 import type { BackupEntry, HistoryEntry } from './history'
 import type { InstallPreview, InstallResult, Inspection } from './install'
 import type { Inventory } from './items'
+import type { TrashEntry } from './trash'
 
 /** 화면이 본체에 보낼 수 있는 요청 전부. 여기에 없는 것은 화면에서 할 수 없다. */
 export interface GarageApi {
@@ -12,6 +13,11 @@ export interface GarageApi {
   inspect(address: string): Promise<Inspection>
   previewInstall(token: string, key: string): Promise<InstallPreview>
   install(token: string, key: string, approval?: string): Promise<InstallResult>
+  /** `withData`는 플러그인의 저장 데이터까지 지울지. 스킬은 휴지통으로 간다. */
+  remove(itemId: string, withData: boolean): Promise<void>
+  listTrash(): Promise<TrashEntry[]>
+  restoreTrash(trashId: string): Promise<void>
+  eraseTrash(trashIds: string[]): Promise<void>
   listHistory(): Promise<HistoryEntry[]>
   listBackups(): Promise<BackupEntry[]>
   restoreBackup(backupId: string): Promise<void>

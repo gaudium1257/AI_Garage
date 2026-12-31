@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { Inventory, Item } from '../../shared/items'
 import type { Attempt } from './App'
+import { Confirm } from './Confirm'
 import { KIND_NAMES, groupItems, stateName, type Filter } from './view'
 
 interface Props {
@@ -9,11 +10,12 @@ interface Props {
   loading: boolean
   busy: ReadonlySet<string>
   toggle(id: string, enabled: boolean): void
+  remove(item: Item, withData: boolean): Promise<boolean>
   refresh(): void
   attempt: Attempt
 }
 
-export function InstalledScreen({ filter, inventory, loading, busy, toggle, refresh, attempt }: Props) {
+export function InstalledScreen({ filter, inventory, loading, busy, toggle, remove, refresh, attempt }: Props) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
@@ -113,7 +115,7 @@ export function InstalledScreen({ filter, inventory, loading, busy, toggle, refr
         </div>
       </main>
       <aside aria-label="상세">
-        {current ? <Detail item={current} items={items} attempt={attempt} /> : <p className="dim">항목을 고르면 자세한 내용이 여기에 나옵니다.</p>}
+        {current ? <Detail key={current.id} item={current} items={items} remove={remove} attempt={attempt} /> : <p className="dim">항목을 고르면 자세한 내용이 여기에 나옵니다.</p>}
       </aside>
     </>
   )
@@ -156,7 +158,15 @@ function Row({ item, selected, busy, select, toggle, children }: RowProps) {
   )
 }
 
-function Detail({ item, items, attempt }: { item: Item; items: Item[]; attempt: Attempt }) {
+interface DetailProps extends Pick<Props, 'remove' | 'attempt'> {
+  item: Item
+  items: Item[]
+}
+
+function Detail({ item, items, remove, attempt }: DetailProps) {
+  const [asking, setAsking] = useState(false)
+  const [withData, setWithData] = useState(false)
+  const [removing, setRemoving] = useState(false)
   const inside = items.filter((other) => other.partOf === item.id)
   const link = item.source?.startsWith('https://')
   return (
@@ -212,7 +222,39 @@ function Detail({ item, items, attempt }: { item: Item; items: Item[]; attempt: 
           <button className="act" onClick={() => attempt(() => window.garage.openItemFolder(item.id))}>
             폴더 열기
           </button>
+          {!item.lock && (
+            <button className="act danger" disabled={removing} onClick={() => setAsking(true)}>
+              {removing ? '삭제하는 중' : '삭제'}
+            </button>
+          )}
         </div>
+      )}
+      {asking && (
+        <Confirm
+          title={`${item.name} ${KIND_NAMES[item.kind]}을 삭제할까요?`}
+          action="삭제"
+          danger
+          close={() => setAsking(false)}
+          confirm={() => {
+            setRemoving(true)
+            void remove(item, withData).then(() => setRemoving(false))
+          }}
+        >
+          {item.kind === 'skill' ? (
+            <p>스킬 폴더를 휴지통으로 옮깁니다. 기록 화면의 휴지통에서 복구할 수 있습니다.</p>
+          ) : (
+            <>
+              <p>
+                {inside.length > 0 && `안에 든 ${inside.length}개도 함께 사라집니다: ${inside.map((other) => other.name).join(', ')}. `}
+                휴지통에 남지 않으며, 다시 쓰려면 새로 설치해야 합니다.
+              </p>
+              <label className="check">
+                <input type="checkbox" checked={withData} onChange={(event) => setWithData(event.target.checked)} />
+                플러그인이 저장한 데이터도 삭제 (되돌릴 수 없음)
+              </label>
+            </>
+          )}
+        </Confirm>
       )}
       {item.description && <p className="description">{item.description}</p>}
     </>

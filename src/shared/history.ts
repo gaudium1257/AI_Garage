@@ -1,6 +1,6 @@
 import type { ItemKind } from './items'
 
-export type HistoryAction = 'enable' | 'disable' | 'install'
+export type HistoryAction = 'enable' | 'disable' | 'install' | 'remove' | 'restore'
 
 export interface HistoryEntry {
   id: string

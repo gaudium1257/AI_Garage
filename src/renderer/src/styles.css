@@ -409,3 +409,21 @@ pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+dialog p {
+  max-height: 40vh;
+  overflow: auto;
+}
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 14px;
+}
+.records .buttons {
+  flex-wrap: nowrap;
+}
+.records li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

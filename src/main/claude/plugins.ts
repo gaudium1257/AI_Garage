@@ -76,6 +76,28 @@ export async function setPlugin(
   throw new UnexpectedToolResult('Claude Code가 성공했다고 답했지만 플러그인 상태가 바뀌지 않았습니다.')
 }
 
+/** 저장 데이터는 `withData`일 때만 함께 지운다. */
+export async function removePlugin(
+  paths: ClaudePaths,
+  backups: Backups,
+  run: RunClaude,
+  pluginId: string,
+  withData: boolean
+): Promise<void> {
+  const isInstalled = async () =>
+    (await readInstalled(run)).some((plugin) => plugin.id === pluginId && plugin.scope === 'user')
+  if (!(await isInstalled())) throw new Error('설치된 플러그인을 찾지 못했습니다. 목록을 새로 고치세요.')
+  await readConfig(paths.settings)
+  const text = await readTextOrNull(paths.settings)
+  if (text !== null) await backups.save(paths.settings, text)
+
+  const data = withData ? [] : ['--keep-data']
+  const result = await run(['plugin', 'uninstall', pluginId, '--scope', 'user', '--json', ...data])
+  if (!(await isInstalled())) return
+  if (result.code !== 0) throw new Error(failureOf(result, '플러그인을 삭제하지 못했습니다.'))
+  throw new UnexpectedToolResult('Claude Code가 삭제했다고 답했지만 플러그인이 목록에 남아 있습니다.')
+}
+
 export async function listPlugins(paths: ClaudePaths, run: RunClaude): Promise<Item[]> {
   const installed = await readInstalled(run)
   const marketplaces = await readConfig(paths.marketplaces).catch((): JsonObject => ({}))

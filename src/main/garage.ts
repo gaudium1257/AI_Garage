@@ -2,17 +2,20 @@ import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
 import type { InstallPreview, InstallResult, Inspection } from '../shared/install'
 import type { Inventory, Item } from '../shared/items'
+import type { TrashEntry } from '../shared/trash'
 import { History, publicEntry } from './history'
 import type { GitHub } from './install/github'
 import { Installer } from './install/installer'
 import { SkillRecords } from './install/records'
 import type { Backups } from './safety/backups'
+import { Trash } from './trash'
 import { UnexpectedToolResult, type ToolModule } from './tool-module'
 
 /** 화면의 요청을 받아 도구 모듈, 기록, 백업을 묶는 곳 */
 export class Garage {
   private readonly history: History
   private readonly records: SkillRecords
+  private readonly trash: Trash
   readonly installer: Installer
   private queue: Promise<unknown> = Promise.resolve()
   private readOnlyReason: string | undefined
@@ -26,6 +29,7 @@ export class Garage {
   ) {
     this.history = new History(join(dataFolder, 'history.json'))
     this.records = new SkillRecords(join(dataFolder, 'skills.json'))
+    this.trash = new Trash(join(dataFolder, 'trash'))
     this.installer = new Installer(tool, github, this.records, join(dataFolder, 'temp'))
   }
 
@@ -97,6 +101,41 @@ export class Garage {
         await this.history.add({ itemId, kind, name: result.name, action: 'install' })
       }
       return result
+    })
+  }
+
+  /** 스킬은 휴지통으로 옮기고, 플러그인은 공식 명령으로 지운다. */
+  remove(itemId: string, withData: boolean): Promise<void> {
+    return this.write(async () => {
+      if (itemId.startsWith('plugin:')) {
+        const name = await this.tool.removePlugin(itemId, withData)
+        await this.history.add({ itemId, kind: 'plugin', name, action: 'remove' })
+        return
+      }
+      const { name, folder } = await this.tool.skillFolder(itemId)
+      await this.trash.put(folder, name, (await this.records.all())[name])
+      await this.records.set(name, undefined)
+      await this.history.add({ itemId, kind: 'skill', name, action: 'remove' })
+    })
+  }
+
+  listTrash(): Promise<TrashEntry[]> {
+    return this.inOrder(() => this.trash.list())
+  }
+
+  restoreTrash(trashId: string): Promise<void> {
+    return this.write(async () => {
+      const { name } = await this.trash.meta(trashId)
+      const record = await this.trash.restore(trashId, this.tool.skillPlace(name))
+      if (record) await this.records.set(name, record)
+      await this.history.add({ itemId: `skill:${name}`, kind: 'skill', name, action: 'restore' })
+    })
+  }
+
+  /** 완전히 지운다. 화면에서 확인을 받은 뒤에만 부른다. */
+  eraseTrash(trashIds: string[]): Promise<void> {
+    return this.write(async () => {
+      for (const id of trashIds) await this.trash.erase(id)
     })
   }
 
