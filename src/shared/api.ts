@@ -1,4 +1,5 @@
 import type { BackupEntry, HistoryEntry } from './history'
+import type { CliReport } from './clis'
 import type { Found, McpHit, McpPreview, McpRequest, PluginHit, SkillHit } from './explore'
 import type { InstallPreview, InstallResult, Inspection } from './install'
 import type { Inventory } from './items'
@@ -46,6 +47,10 @@ export interface GarageApi {
   setNature(itemId: string, nature: Nature | undefined): Promise<SummaryReport>
   /** `withData`는 플러그인의 저장 데이터까지 지울지. 스킬은 휴지통으로 간다. */
   remove(itemId: string, withData: boolean): Promise<void>
+  /** 설치된 CLI와, 스킬마다 필요한 것. `quick`이면 설치한 방법은 확인하지 않고 빨리 답한다. */
+  listClis(quick: boolean): Promise<CliReport>
+  /** 스킬에 필요한 것의 추정을 고친다. */
+  setNeed(itemId: string, name: string, needed: boolean): Promise<CliReport['needs']>
   listTrash(): Promise<TrashEntry[]>
   restoreTrash(trashId: string): Promise<void>
   eraseTrash(trashIds: string[]): Promise<void>

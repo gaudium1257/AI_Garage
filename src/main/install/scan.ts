@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename, extname, join, relative } from 'node:path'
 import type { Risk } from '../../shared/install'
+import { KNOWN_NAMES, mainName } from '../cli/catalog'
 import { readSkill, type SkillFile } from '../claude/skill-files'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
 
@@ -8,8 +9,10 @@ const IGNORED = new Set(['.git', 'node_modules'])
 const SCRIPTS = new Set(['.py', '.sh', '.bash', '.ps1', '.psm1', '.bat', '.cmd', '.vbs', '.js', '.mjs', '.cjs', '.ts', '.rb', '.pl', '.php', '.lua'])
 const PROGRAMS = new Set(['.exe', '.dll', '.msi', '.scr', '.com', '.jar', '.so', '.dylib', '.bin', '.node', '.wasm', '.app', '.lnk'])
 
-/** 스킬이 흔히 쓰는 명령줄 프로그램 */
-const TOOLS = ['git', 'gh', 'node', 'npm', 'npx', 'pnpm', 'bun', 'deno', 'python', 'python3', 'pip', 'uv', 'uvx', 'ffmpeg', 'ffprobe', 'magick', 'pandoc', 'soffice', 'docker', 'vercel', 'codex', 'yt-dlp', 'jq', 'curl', 'go', 'cargo', 'java', 'dotnet']
+/** `npm`으로도 할 수 있는 일에 함께 적어 두는 것들 */
+const NPM_ALTERNATIVES = ['pnpm', 'bun']
+/** 등록하지 않아도 Claude에 들어 있는 MCP */
+const BUILT_IN_MCP = /^(claude|computer-use$|remote-devices$)/i
 
 export async function filesIn(folder: string): Promise<string[]> {
   const entries = await readdir(folder, { withFileTypes: true, recursive: true })
@@ -85,8 +88,9 @@ const pathsOf = (value: unknown): string[] =>
 export function mentionedTools(markdown: string): { cli: string[]; mcp: string[] } {
   const code = (markdown.match(/```[\s\S]*?```|`[^`\n]+`/g) ?? []).join('\n')
   const isCommand = (tool: string) => new RegExp(`(^|[\`\\n|;&$(]\\s*)${tool}(\\s|\`|$)`, 'm').test(code)
+  const cli = [...new Set(KNOWN_NAMES.filter(isCommand).map(mainName))]
   return {
-    cli: TOOLS.filter(isCommand),
-    mcp: [...new Set([...markdown.matchAll(/\bmcp__([a-z\d-]+(?:_[a-z\d-]+)*)__/gi)].map((match) => match[1]!))]
+    cli: cli.includes('node') ? cli.filter((name) => !NPM_ALTERNATIVES.includes(name)) : cli,
+    mcp: [...new Set([...markdown.matchAll(/\bmcp__([a-z\d-]+(?:_[a-z\d-]+)*)__/gi)].map((match) => match[1]!))].filter((name) => !BUILT_IN_MCP.test(name))
   }
 }

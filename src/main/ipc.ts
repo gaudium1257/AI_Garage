@@ -47,6 +47,8 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
       return garage.setNature(text(itemId), known)
     },
     remove: (itemId, withData) => garage.remove(text(itemId), flag(withData)),
+    listClis: (quick) => garage.listClis(flag(quick)),
+    setNeed: (itemId, name, needed) => garage.setNeed(text(itemId), text(name), flag(needed)),
     listTrash: () => garage.listTrash(),
     restoreTrash: (trashId) => garage.restoreTrash(text(trashId)),
     eraseTrash: async (trashIds) => {

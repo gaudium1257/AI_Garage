@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { CliReport } from '../../shared/clis'
 import type { Inventory, Item } from '../../shared/items'
 import type { Choice, Project, ProjectState } from '../../shared/projects'
 import type { SummaryReport } from '../../shared/summary'
 import type { UpdateReport } from '../../shared/updates'
+import { CliScreen } from './CliScreen'
 import { Confirm } from './Confirm'
 import { ExploreScreen } from './ExploreScreen'
 import { HistoryScreen } from './HistoryScreen'
@@ -11,7 +13,7 @@ import { PresetScreen } from './PresetScreen'
 import { SettingsScreen } from './SettingsScreen'
 import { CHOICES, KIND_NAMES, KIND_OBJECTS, WHEN_APPLIED, stateName, withEnabled, type Filter } from './view'
 
-type Screen = Filter | 'explore' | 'presets' | 'history' | 'settings'
+type Screen = Filter | 'cli' | 'explore' | 'presets' | 'history' | 'settings'
 
 export interface Notice {
   text: string
@@ -34,6 +36,27 @@ export function App() {
   /** 끄기 전에 로그인 안내를 확인받는 MCP */
   const [turningOff, setTurningOff] = useState<Item | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
+
+  const [clis, setClis] = useState<CliReport | null>(null)
+  const [readingClis, setReadingClis] = useState(false)
+  const lastCliRead = useRef(0)
+
+  /** 몇 초 걸리므로 목록을 먼저 보여 준 뒤에 읽는다. 겹치면 마지막 것만 쓴다. */
+  const refreshClis = useCallback(async () => {
+    const turn = ++lastCliRead.current
+    setReadingClis(true)
+    try {
+      const show = (report: CliReport) => turn === lastCliRead.current && setClis((now) => (now?.complete && !report.complete ? now : report))
+      // 처음에는 바로 알 수 있는 것부터 보여 준다.
+      const full = window.garage.listClis(false)
+      await window.garage.listClis(true).then(show, () => undefined)
+      show(await full)
+    } catch (error) {
+      setNotice({ text: `CLI 목록을 읽지 못했습니다. ${messageOf(error)}`, error: true })
+    } finally {
+      if (turn === lastCliRead.current) setReadingClis(false)
+    }
+  }, [])
 
   const summarizing = useRef(false)
 
@@ -60,12 +83,13 @@ export function App() {
     try {
       setInventory(await window.garage.list())
       void summarize()
+      void refreshClis()
     } catch (error) {
       setNotice({ text: messageOf(error), error: true })
     } finally {
       setLoading(false)
     }
-  }, [summarize])
+  }, [summarize, refreshClis])
 
   useEffect(() => {
     // 목록을 먼저 보여 준 뒤에 확인한다. 실패해도 방해하지 않는다.
@@ -191,6 +215,7 @@ export function App() {
             {menu(kind, KIND_NAMES[kind], { child: true, count: count(kind) })}
           </span>
         ))}
+        <span className="contents">{menu('cli', 'CLI', { child: true, count: clis?.clis.filter((cli) => cli.installed).length ?? '' })}</span>
         <hr />
         {menu('explore', '탐색')}
         {menu('presets', '프리셋')}
@@ -203,6 +228,8 @@ export function App() {
         <ExploreScreen attempt={attempt} refreshItems={refreshAll} installed={new Set(inventory?.items.flatMap((item) => [item.id, item.source ?? '']).map((text) => text.toLowerCase()))} />
       ) : screen === 'presets' ? (
         <PresetScreen attempt={attempt} refreshItems={refreshView} />
+      ) : screen === 'cli' ? (
+        <CliScreen report={clis} loading={readingClis} items={inventory?.items ?? []} refresh={() => void refreshClis()} />
       ) : screen === 'settings' ? (
         <SettingsScreen attempt={attempt} updates={updates} setUpdates={setUpdates} summaries={summaries} setSummaryMode={setSummaryMode} projects={projects} setProjects={setProjects} />
       ) : (
@@ -219,6 +246,11 @@ export function App() {
           setSummaryMode={setSummaryMode}
           refreshAll={refreshAll}
           refresh={() => void refreshView()}
+          needs={clis?.needs}
+          setNeeds={(needs) => {
+            setClis((now) => now && { ...now, needs })
+            void refreshClis()
+          }}
           projects={projects}
           project={project}
           chooseScope={chooseScope}

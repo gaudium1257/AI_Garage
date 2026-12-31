@@ -574,3 +574,23 @@ legend {
 .records .link {
   font-size: 13px;
 }
+aside h3 {
+  font-size: 14px;
+  margin: 0 0 6px;
+}
+.needs ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 10px;
+}
+.needs li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.needs em {
+  font-style: normal;
+  color: var(--note);
+}

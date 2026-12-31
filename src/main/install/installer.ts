@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import type { InstallChoice, InstallPreview, InstallResult, Inspection, RepoInfo } from '../../shared/install'
 import type { Inventory } from '../../shared/items'
 import { skillsOf } from '../claude/plugins'
+import { mcpFinder } from '../cli/needs'
 import { findOnPath } from '../on-path'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
 import type { AvailablePlugin, ToolModule } from '../tool-module'
@@ -248,10 +249,6 @@ async function missingIn(files: string[], inventory: Inventory): Promise<string[
   const { cli, mcp } = mentionedTools(texts.join('\n'))
   const missing: string[] = []
   for (const name of cli) if (!(await findOnPath(name))) missing.push(name)
-  const servers = new Set(inventory.items.filter((item) => item.kind === 'mcp').map((item) => normal(item.name)))
-  // 플러그인의 MCP는 `plugin_플러그인_서버`처럼 적힌다.
-  const known = (name: string) => [...servers].some((server) => normal(name).endsWith(server))
+  const known = mcpFinder(inventory.items)
   return [...missing, ...mcp.filter((name) => !known(name)).map((name) => `${name} (MCP)`)]
 }
-
-const normal = (name: string): string => name.toLowerCase().replace(/[^a-z\d]/g, '_')

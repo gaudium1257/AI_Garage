@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import type { CliReport, Need } from '../../shared/clis'
 import type { Inventory, Item } from '../../shared/items'
 import type { Choice, Project, ProjectState } from '../../shared/projects'
 import { NATURES, type Summary, type SummaryReport } from '../../shared/summary'
 import type { UpdateReport, UpdateStatus } from '../../shared/updates'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
+import { NeedsSection } from './NeedsSection'
 import { UpdateSection } from './UpdateSection'
 import { CHOICES, KIND_NAMES, KIND_OBJECTS, duplicatesOf, groupItems, habitConflict, itemsInProject, stateName, type Filter } from './view'
 
@@ -19,6 +21,9 @@ interface Props {
   summaries: SummaryReport | null
   setSummaries(report: SummaryReport): void
   setSummaryMode(on: boolean): void
+  /** 아직 읽지 못했으면 없다. */
+  needs?: CliReport['needs']
+  setNeeds(needs: CliReport['needs']): void
   projects: Project[]
   project: ProjectState | null
   chooseScope(path: string | null): void
@@ -63,6 +68,9 @@ export function InstalledScreen(props: Props) {
   const ownServer = (item: Item) => project?.servers.some((one) => one.id === item.id)
   const groups = useMemo(() => groupItems(items, filter, query, summaries?.items), [items, filter, query, summaries])
   const conflict = habitConflict(items, summaries?.items ?? {})
+  /** 플러그인은 안에 든 스킬에 필요한 것까지 본다. */
+  const lacks = (item: Item, inside: Item[] = []) =>
+    [item, ...inside].some((one) => props.needs?.[one.id]?.some((need) => need.missing)) && '빠진 것 있음'
   const current = items.find((item) => item.id === selected)
 
   const switchOpen = (id: string) =>
@@ -159,7 +167,7 @@ export function InstalledScreen(props: Props) {
                       summary={summaries?.items[item.id]?.text}
                       selected={item.id === selected}
                       busy={busy.has(item.id)}
-                      badges={[updates.statuses[item.id]?.state === 'available' && '업데이트 있음', item.sameAs && '중복'].filter((one) => typeof one === 'string')}
+                      badges={[updates.statuses[item.id]?.state === 'available' && '업데이트 있음', lacks(item, inside), item.sameAs && '중복'].filter((one) => typeof one === 'string')}
                       select={setSelected}
                       toggle={switchItem}
                       picker={pickerOf(item)}
@@ -184,7 +192,7 @@ export function InstalledScreen(props: Props) {
                             item={child}
                             selected={child.id === selected}
                             busy={false}
-                            badges={child.sameAs && ['중복']}
+                            badges={[lacks(child), child.sameAs && '중복'].filter((one) => typeof one === 'string')}
                             select={setSelected}
                             toggle={switchItem}
                           />
@@ -207,6 +215,8 @@ export function InstalledScreen(props: Props) {
             status={updates.statuses[current.id]}
             summary={summaries?.items[current.id]}
             setSummaries={setSummaries}
+            needs={props.needs && (props.needs[current.id] ?? [])}
+            setNeeds={props.setNeeds}
             project={project}
             remove={remove}
             refreshAll={refreshAll}
@@ -263,14 +273,15 @@ function Row({ item, selected, busy, summary, badges, select, toggle, picker, ch
   )
 }
 
-interface DetailProps extends Pick<Props, 'remove' | 'attempt' | 'refreshAll' | 'setSummaries' | 'project'> {
+interface DetailProps extends Pick<Props, 'remove' | 'attempt' | 'refreshAll' | 'setSummaries' | 'setNeeds' | 'project'> {
+  needs?: Need[]
   summary?: Summary
   status?: UpdateStatus
   item: Item
   items: Item[]
 }
 
-function Detail({ item, items, status, summary, setSummaries, project, remove, refreshAll, attempt }: DetailProps) {
+function Detail({ item, items, status, summary, setSummaries, needs, setNeeds, project, remove, refreshAll, attempt }: DetailProps) {
   const [asking, setAsking] = useState(false)
   const [withData, setWithData] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -355,6 +366,7 @@ function Detail({ item, items, status, summary, setSummaries, project, remove, r
           </>
         )}
       </dl>
+      {item.kind === 'skill' && needs && <NeedsSection item={item} needs={needs} setNeeds={setNeeds} attempt={attempt} />}
       {(item.folder || (item.kind === 'mcp' && !item.lock && !project)) && (
         <div className="buttons">
           {item.folder && (

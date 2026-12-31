@@ -1,22 +1,15 @@
-import { execFile } from 'node:child_process'
 import { access, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { findOnPath } from '../on-path'
+import { runProgram, type CliResult } from '../run-program'
 import { isObject, type JsonObject } from '../safety/config-file'
 import type { PendingCommand } from '../tool-module'
 
-export interface CliResult {
-  code: number
-  stdout: string
-  stderr: string
-}
+export type { CliResult }
 
 /** `input`은 명령에 넣어 줄 글. 테스트에서는 가짜로 바꿔 끼운다. */
 export type RunClaude = (args: string[], input?: string) => Promise<CliResult>
-
-const SAFE_ARGUMENT = /^[\w@.:/-]*$/
-const MINUTE = 60_000
 
 /** `--json` 답은 한 줄이고, 앞에 사람이 읽는 글이 올 수 있다. */
 export function answerOf(result: CliResult): JsonObject {
@@ -74,37 +67,5 @@ export async function findClaude(): Promise<string> {
 }
 
 /** 프로젝트 설정이 섞이지 않도록 프로젝트가 아닌 폴더(`cwd`)에서 실행한다. */
-export function claudeRunner(cwd: string): RunClaude {
-  return async (args, input) => {
-    // npm으로 설치한 claude.cmd는 cmd.exe를 거치므로, 명령으로 해석될 글자를 미리 막는다.
-    for (const arg of args) {
-      if (!SAFE_ARGUMENT.test(arg)) throw new Error(`명령에 쓸 수 없는 이름입니다: ${arg}`)
-    }
-    const path = await findClaude()
-    const [file, all] = path.endsWith('.cmd')
-      ? [process.env['ComSpec'] ?? 'cmd.exe', ['/d', '/s', '/c', `""${path}" ${args.map((arg) => arg || '""').join(' ')}"`]]
-      : [path, args]
-    const limit = input === undefined ? 1 : 5
-    return new Promise((resolve, reject) => {
-      const child = execFile(
-        file,
-        all,
-        {
-          cwd,
-          windowsHide: true,
-          timeout: limit * MINUTE,
-          maxBuffer: 32 * 1024 * 1024,
-          windowsVerbatimArguments: path.endsWith('.cmd')
-        },
-        (error, stdout, stderr) => {
-          if (error?.killed) reject(new Error(`Claude Code가 ${limit}분 안에 응답하지 않았습니다.`))
-          else if (error && typeof error.code !== 'number') reject(error)
-          else resolve({ code: Number(error?.code ?? 0), stdout, stderr })
-        }
-      )
-      // 명령이 입력을 읽지 않고 끝나도 앱이 멈추지 않게 한다. 실패는 종료 코드로 안다.
-      child.stdin?.on('error', () => undefined)
-      child.stdin?.end(input)
-    })
-  }
-}
+export const claudeRunner = (cwd: string): RunClaude => async (args, input) =>
+  runProgram(await findClaude(), args, { cwd, input, minutes: input === undefined ? 1 : 5, who: 'Claude Code가' })
