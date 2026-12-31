@@ -10,6 +10,8 @@
   --focus: light-dark(#13201e, #fff);
   --note-bg: light-dark(#e0f0eb, #17332e);
   --note: light-dark(#0a4f48, #bdebe0);
+  --warn-bg: light-dark(#fff0d6, #3a2a10);
+  --warn: light-dark(#824500, #ffc978);
   --danger: light-dark(#b3261e, #ffb0a8);
   --side: light-dark(#eef4f2, #0b1110);
   --accent: light-dark(#0b625a, #7fd6c6);
@@ -89,7 +91,7 @@ nav button {
   border: 0;
   background: none;
   text-align: left;
-  padding: 6px 14px;
+  padding: 4px 14px;
   border-radius: 99px;
   display: flex;
   justify-content: space-between;
@@ -154,6 +156,10 @@ main.wide > * + h2 {
 }
 .act.danger {
   color: var(--danger);
+}
+/* 줄마다 되풀이되는 삭제는 누르려고 할 때만 빨갛다. */
+.act.quiet:not(:hover, :focus-visible) {
+  color: var(--dim);
 }
 .act.main {
   background: var(--accent);
@@ -513,6 +519,11 @@ dialog p {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--note) 45%, transparent);
   color: var(--note);
 }
+.pick em.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+  box-shadow: none;
+}
 .link-source {
   display: flex;
   flex-direction: column;
@@ -586,13 +597,10 @@ select {
   border: 0;
   background: none;
   border-radius: 99px;
-  padding: 6px 16px;
+  padding: 4px 16px;
 }
 .tabs button[aria-pressed='true'] {
   font-weight: 600;
-}
-.found {
-  margin-top: 14px;
 }
 .facts {
   display: flex;
@@ -660,7 +668,10 @@ aside h3 {
 }
 .needs em {
   font-style: normal;
-  color: var(--note);
+  color: var(--warn);
+}
+.needs li > span {
+  flex: 1;
 }
 
 /* 유리 조각 */
@@ -676,7 +687,7 @@ aside h3 {
     inset 0 2px 1.5px -0.5px var(--glass-shine),
     inset 0 -3px 4px -2px var(--glass-edge),
     0 1px 2px var(--glass-shadow),
-    0 6px 10px -3px var(--glass-shadow);
+    0 4px 8px -3px var(--glass-shadow);
 }
 .disc {
   width: 26px;
@@ -690,6 +701,7 @@ aside h3 {
   top: 0;
   border-radius: 99px;
   background: linear-gradient(var(--glass), transparent 40%);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 2px 1px -1px var(--glass-shine), 0 1px 2px -1px var(--glass-shadow);
   pointer-events: none;
   transition: transform var(--quick);
 }
@@ -704,14 +716,20 @@ aside h3 {
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   opacity: 0.55;
 }
-/* 이름 옆의 표시: 네 색으로 나뉜 빛과 그 위의 유리. 앱 아이콘과 같다. */
+/* 메뉴와 탭에서는 글보다 앞서 보이지 않게 약하게 한다. */
+.mark::after {
+  padding: 1px;
+  opacity: 0.3;
+}
+/* 이름 옆의 표시: 네 색이 비치는 유리. 앱 아이콘과 같은 장면이다. */
 nav h1::after {
   content: '';
   position: absolute;
-  left: 126px;
-  top: -16px;
-  height: 58px;
-  width: 16px;
+  left: 122px;
+  top: 3px;
+  height: 24px;
+  width: 24px;
+  border-radius: 50%;
   background: linear-gradient(90deg, var(--skill) 25%, var(--plugin) 25% 50%, var(--mcp) 50% 75%, var(--cli) 75%);
 }
 nav h1 .disc {
@@ -755,6 +773,26 @@ nav button[data-kind]::before {
 }
 .act:active:not(:disabled) {
   transform: scale(0.97);
+}
+/* 한 줄에 놓인 입력 칸과 버튼은 높이가 같다. */
+.bar :is(input, select, .act), .address :is(input, select, .act) {
+  height: 31px;
+  padding-block: 0;
+}
+.folded {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+}
+.gained {
+  color: var(--accent);
+}
+.lost {
+  color: var(--danger);
+}
+main section > h3:first-child {
+  margin-top: 18px;
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

@@ -81,7 +81,8 @@ export function GlassMark({ at }: { at: string }) {
   }, [at])
   return (
     <>
-      {box && <Lens id={id} width={box.width} height={box.height} bevel={12} shift={10} />}
+      {/* 굴절이 글자에 닿으면 얼룩져 보이므로 글자 위아래의 빈 곳(7px)까지만 둔다. */}
+      {box && <Lens id={id} width={box.width} height={box.height} bevel={7} shift={6} />}
       <span
         ref={mark}
         className="glass mark"

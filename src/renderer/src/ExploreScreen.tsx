@@ -276,8 +276,8 @@ function Search<T>({ attempt, label, placeholder, about, search, startNow, child
           {searching ? '찾는 중' : '검색'}
         </button>
       </form>
-      <p className="dim">{about}</p>
-      <p className="dim found" role="status">
+      {!searching && !found?.hits.length && <p className="dim">{about}</p>}
+      <p className="dim" role="status">
         {searching
           ? '찾고 있습니다.'
           : found &&
@@ -287,7 +287,6 @@ function Search<T>({ attempt, label, placeholder, about, search, startNow, child
               ? `${found.total.toLocaleString('ko-KR')}개 중 ${found.hits.length}개를 보여 줍니다. 검색어를 더 넣으면 좁혀집니다.`
               : found.total === 0 ? '찾은 것이 없습니다.' : `${found.total}개를 찾았습니다.`)}
       </p>
-      {found && found.hits.length > 0 && <p className="dim">한국어 요약을 누르면 그 설명을 PC의 Claude Code로 보내며, 클로드 사용량이 듭니다.</p>}
       <ul className="records">{found?.hits.map((hit) => children(hit, found.hits))}</ul>
     </>
   )
