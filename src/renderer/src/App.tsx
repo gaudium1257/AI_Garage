@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Inventory } from '../../shared/items'
 import { HistoryScreen } from './HistoryScreen'
+import { InstallScreen } from './InstallScreen'
 import { InstalledScreen } from './InstalledScreen'
 import { SettingsScreen } from './SettingsScreen'
 import { KIND_NAMES, WHEN_APPLIED, stateName, withEnabled, type Filter } from './view'
 
-type Screen = Filter | 'history' | 'settings'
+type Screen = Filter | 'install' | 'history' | 'settings'
 
 export interface Notice {
   text: string
@@ -100,11 +101,14 @@ export function App() {
           </span>
         ))}
         <hr />
+        {menu('install', '설치')}
         {menu('history', '기록')}
         {menu('settings', '설정')}
       </nav>
       {screen === 'history' ? (
         <HistoryScreen undo={undo} attempt={attempt} refreshItems={refresh} />
+      ) : screen === 'install' ? (
+        <InstallScreen attempt={attempt} refreshItems={refresh} />
       ) : screen === 'settings' ? (
         <SettingsScreen attempt={attempt} />
       ) : (

@@ -350,3 +350,62 @@ dialog h2 {
 .toast.error {
   background: var(--danger);
 }
+
+.address {
+  display: flex;
+  gap: 10px;
+  max-width: 760px;
+  margin-bottom: 8px;
+}
+.address input {
+  flex: 1;
+  min-width: 0;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 12px;
+}
+.repo {
+  margin: 20px 0 8px;
+  max-width: 760px;
+}
+.preview {
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.preview h2 {
+  font-size: 19px;
+}
+.preview h3 {
+  font-size: 15px;
+  margin: 6px 0 -8px;
+}
+.preview details ul {
+  max-height: 220px;
+  overflow: auto;
+  padding-left: 22px;
+  overflow-wrap: anywhere;
+}
+.preview summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+pre {
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { BackupEntry, HistoryEntry } from '../../shared/history'
+import type { BackupEntry, HistoryAction, HistoryEntry } from '../../shared/history'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
 import { KIND_NAMES, formatTime } from './view'
+
+const ACTIONS: Record<HistoryAction, string> = { enable: '켬', disable: '끔', install: '설치' }
 
 interface Props {
   undo(entryId: string): Promise<void>
@@ -28,7 +30,7 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
   // 같은 항목은 최근 기록부터 되돌릴 수 있다.
   const latest = new Map<string, string>()
   for (const entry of entries ?? []) {
-    if (!entry.undoneAt && !latest.has(entry.itemId)) latest.set(entry.itemId, entry.id)
+    if (entry.undoable && !entry.undoneAt && !latest.has(entry.itemId)) latest.set(entry.itemId, entry.id)
   }
 
   return (
@@ -39,12 +41,12 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
         {entries?.map((entry) => (
           <li key={entry.id}>
             <span>
-              <b>{entry.name}</b> {KIND_NAMES[entry.kind]} {entry.enabled ? '켬' : '끔'}
+              <b>{entry.name}</b> {KIND_NAMES[entry.kind]} {ACTIONS[entry.action]}
               <span className="dim block">{formatTime(entry.at)}</span>
             </span>
             {entry.undoneAt ? (
               <span className="dim">되돌림</span>
-            ) : latest.get(entry.itemId) === entry.id ? (
+            ) : !entry.undoable ? null : latest.get(entry.itemId) === entry.id ? (
               <button className="act" onClick={() => void undo(entry.id).then(load)}>
                 되돌리기
               </button>

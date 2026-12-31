@@ -5,6 +5,7 @@ import { ClaudeModule } from '../src/main/claude'
 import { claudeRunner } from '../src/main/claude/cli'
 import { claudePaths } from '../src/main/claude/paths'
 import { Garage } from '../src/main/garage'
+import { GitHub } from '../src/main/install/github'
 import { Backups } from '../src/main/safety/backups'
 import { fakeHome } from './fake-home'
 
@@ -31,7 +32,7 @@ it('끈 스킬과 플러그인이 새 세션에서 사라지고, 되돌리면 �
   await ok(['plugin', 'install', 'sample@garage-test'])
 
   const backups = new Backups(join(root, 'data', 'backups'))
-  const garage = new Garage(new ClaudeModule(claudePaths(config), run, backups), backups, join(root, 'data'))
+  const garage = new Garage(new ClaudeModule(claudePaths(config), run, backups), backups, join(root, 'data'), new GitHub(fetch))
   const settings = async () => JSON.parse(await readFile(join(config, 'settings.json'), 'utf8')) as unknown
   const sessionSkills = async () => {
     const { stdout } = await run(['-p', 'hi', '--output-format', 'stream-json', '--verbose'])

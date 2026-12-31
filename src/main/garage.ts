@@ -1,13 +1,19 @@
 import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
+import type { InstallPreview, InstallResult, Inspection } from '../shared/install'
 import type { Inventory, Item } from '../shared/items'
 import { History, publicEntry } from './history'
+import type { GitHub } from './install/github'
+import { Installer } from './install/installer'
+import { SkillRecords } from './install/records'
 import type { Backups } from './safety/backups'
 import { UnexpectedToolResult, type ToolModule } from './tool-module'
 
 /** 화면의 요청을 받아 도구 모듈, 기록, 백업을 묶는 곳 */
 export class Garage {
   private readonly history: History
+  private readonly records: SkillRecords
+  readonly installer: Installer
   private queue: Promise<unknown> = Promise.resolve()
   private readOnlyReason: string | undefined
   private shown = new Map<string, Item>()
@@ -15,14 +21,22 @@ export class Garage {
   constructor(
     private readonly tool: ToolModule,
     private readonly backups: Backups,
-    dataFolder: string
+    dataFolder: string,
+    github: GitHub
   ) {
     this.history = new History(join(dataFolder, 'history.json'))
+    this.records = new SkillRecords(join(dataFolder, 'skills.json'))
+    this.installer = new Installer(tool, github, this.records, join(dataFolder, 'temp'))
   }
 
   list(): Promise<Inventory> {
     return this.inOrder(async () => {
       const inventory = await this.tool.list()
+      const records = await this.records.all()
+      for (const item of inventory.items) {
+        const record = item.kind === 'skill' && !item.partOf ? records[item.id.slice('skill:'.length)] : undefined
+        if (record) item.source = `https://github.com/${record.owner}/${record.repo}`
+      }
       this.shown = new Map(inventory.items.map((item) => [item.id, item]))
       return inventory
     })
@@ -39,7 +53,7 @@ export class Garage {
       const applied = await this.tool.setEnabled(itemId, enabled)
       if (!applied) return null
       try {
-        return await this.history.add({ itemId, enabled, ...applied })
+        return await this.history.add({ itemId, action: enabled ? 'enable' : 'disable', ...applied })
       } catch (error) {
         // 기록이 없으면 되돌릴 수 없으므로 바꾸지 않은 것으로 한다.
         await this.tool.restore(itemId, applied.before)
@@ -55,13 +69,34 @@ export class Garage {
       const index = entries.findIndex((entry) => entry.id === entryId)
       const entry = entries[index]
       if (!entry) throw new Error('기록을 찾지 못했습니다.')
+      if (entry.before === undefined) throw new Error('되돌릴 수 없는 기록입니다.')
       if (entry.undoneAt) throw new Error('이미 되돌린 기록입니다.')
       // 같은 항목을 그 뒤에 또 바꿨다면, 오래된 기록으로 최근 선택을 덮어쓰지 않는다.
-      if (entries.slice(0, index).some((later) => later.itemId === entry.itemId && !later.undoneAt)) {
+      if (entries.slice(0, index).some((later) => later.itemId === entry.itemId && later.before !== undefined && !later.undoneAt)) {
         throw new Error('이 항목을 나중에 또 바꿨습니다. 최근 기록부터 되돌리세요.')
       }
       await this.tool.restore(entry.itemId, entry.before)
       await this.history.markUndone(entryId)
+    })
+  }
+
+  inspect(address: string): Promise<Inspection> {
+    return this.installer.inspect(address)
+  }
+
+  previewInstall(token: string, key: string): Promise<InstallPreview> {
+    return this.inOrder(async () => this.installer.preview(token, key, await this.tool.list()))
+  }
+
+  install(token: string, key: string, approval?: string): Promise<InstallResult> {
+    return this.write(async () => {
+      const result = await this.installer.install(token, key, await this.tool.list(), approval)
+      if (result.status === 'installed') {
+        const kind = key.startsWith('plugin:') ? 'plugin' : 'skill'
+        const itemId = kind === 'plugin' ? key : `skill:${result.name}`
+        await this.history.add({ itemId, kind, name: result.name, action: 'install' })
+      }
+      return result
     })
   }
 

@@ -1,4 +1,5 @@
 import type { BackupEntry, HistoryEntry } from './history'
+import type { InstallPreview, InstallResult, Inspection } from './install'
 import type { Inventory } from './items'
 
 /** 화면이 본체에 보낼 수 있는 요청 전부. 여기에 없는 것은 화면에서 할 수 없다. */
@@ -7,6 +8,10 @@ export interface GarageApi {
   list(): Promise<Inventory>
   setEnabled(itemId: string, enabled: boolean): Promise<HistoryEntry | null>
   undo(entryId: string): Promise<void>
+  /** 주소의 내용을 임시 폴더에 받아 설치할 수 있는 것을 찾는다. */
+  inspect(address: string): Promise<Inspection>
+  previewInstall(token: string, key: string): Promise<InstallPreview>
+  install(token: string, key: string, approval?: string): Promise<InstallResult>
   listHistory(): Promise<HistoryEntry[]>
   listBackups(): Promise<BackupEntry[]>
   restoreBackup(backupId: string): Promise<void>

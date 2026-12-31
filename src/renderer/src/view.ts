@@ -66,3 +66,9 @@ export const stateName = (enabled: boolean): string => (enabled ? '켜짐' : '�
 export function formatTime(iso: string): string {
   return new Date(iso).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
 }
+
+export function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes}바이트`
+  const kb = bytes / 1024
+  return kb < 1024 ? `${Math.round(kb)}KB` : `${(kb / 1024).toFixed(1)}MB`
+}
