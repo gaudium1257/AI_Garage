@@ -28,3 +28,11 @@ it.skipIf(insideSession)('실제 Claude Code에서 MCP를 껐다 켜고, 삭제�
   await garage.restoreTrash((await garage.listTrash())[0]!.id)
   expect(await servers()).toEqual(wanted)
 })
+
+it.skipIf(insideSession)('실제 Claude Code에 탐색에서 고른 MCP를 추가한다', async () => {
+  const { config, garage } = await realClaude(fakeGitHub({}).github)
+  const { id } = await garage.previewMcp('http://127.0.0.1:9/mcp?a=1')
+  await garage.installMcp({ id, option: 'remote-0', name: 'added', values: { 'header-Authorization': 'Bearer fake' } })
+  const { mcpServers } = JSON.parse(await readFile(join(config, '.claude.json'), 'utf8')) as { mcpServers: object }
+  expect(mcpServers).toEqual({ added: { type: 'http', url: 'http://127.0.0.1:9/mcp?a=1', headers: { Authorization: 'Bearer fake' } } })
+})

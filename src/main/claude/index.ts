@@ -142,6 +142,10 @@ export class ClaudeModule implements ToolModule {
     return key
   }
 
+  installMcp(name: string, server: JsonObject): Promise<void> {
+    return this.mcp.install(name, server)
+  }
+
   async removeMcp(id: string): Promise<string> {
     const { kind, key } = parseId(id)
     if (kind !== 'mcp') throw new Error('MCP가 아닙니다.')

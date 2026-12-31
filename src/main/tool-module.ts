@@ -64,6 +64,8 @@ export interface ToolModule {
   /** 버전이 바뀌었는지, 또는 먼저 허락받아야 하는 명령 */
   updatePlugin(id: string, approval?: string): Promise<PendingCommand | boolean>
   removePlugin(id: string, withData: boolean): Promise<string>
+  /** PC 전체에 등록한다. `server`에는 키가 있을 수 있어 기록하지 않는다. */
+  installMcp(name: string, server: JsonObject): Promise<void>
   /** 설정을 휴지통에 보관한 뒤 제거한다. */
   removeMcp(id: string): Promise<string>
   mcpTrash(): Promise<TrashEntry[]>

@@ -3,6 +3,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { NATURES } from '../shared/summary'
 import type { GarageApi, Reply } from '../shared/api'
 import type { Garage } from './garage'
+import { isObject } from './safety/config-file'
 
 type Handlers = { [Name in keyof GarageApi]: (...args: unknown[]) => Promise<unknown> }
 
@@ -14,6 +15,13 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
     undo: (entryId) => garage.undo(text(entryId)),
     inspect: (address) => garage.inspect(text(address)),
     searchSkills: (query) => garage.searchSkills(text(query)),
+    searchMcp: (query) => garage.searchMcp(text(query)),
+    previewMcp: (idOrAddress) => garage.previewMcp(text(idOrAddress)),
+    installMcp: async (request) => {
+      if (!isObject(request) || !isObject(request['values'])) throw new Error('잘못된 요청입니다.')
+      const values = Object.fromEntries(Object.entries(request['values']).map(([key, value]) => [key, text(value)]))
+      return garage.installMcp({ id: text(request['id']), option: text(request['option']), name: text(request['name']), values })
+    },
     searchPlugins: (query) => garage.searchPlugins(text(query)),
     inspectPlugin: (id) => garage.inspectPlugin(text(id)),
     previewInstall: (token, key) => garage.previewInstall(text(token), text(key)),

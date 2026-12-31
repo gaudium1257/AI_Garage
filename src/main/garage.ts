@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
-import type { Found, PluginHit, SkillHit } from '../shared/explore'
+import type { Found, McpHit, McpPreview, McpRequest, PluginHit, SkillHit } from '../shared/explore'
 import type { InstallPreview, InstallResult, Inspection } from '../shared/install'
 import type { Inventory, Item } from '../shared/items'
 import type { Preset, PresetPreview } from '../shared/presets'
@@ -10,6 +10,7 @@ import type { TrashEntry } from '../shared/trash'
 import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from '../shared/updates'
 import { History, isSuperseded, publicEntry, type PresetBefore } from './history'
 import { PluginSearch } from './explore/plugins'
+import { McpRegistry } from './explore/registry'
 import type { GitHub } from './install/github'
 import { Installer } from './install/installer'
 import { parsePasted } from './install/pasted'
@@ -42,7 +43,8 @@ export class Garage {
     private readonly backups: Backups,
     dataFolder: string,
     private readonly github: GitHub,
-    private readonly isOnline: () => boolean = () => true
+    private readonly isOnline: () => boolean = () => true,
+    private readonly registry = new McpRegistry(() => Promise.reject(new Error('연결 없음')))
   ) {
     this.history = new History(join(dataFolder, 'history.json'))
     this.records = new SkillRecords(join(dataFolder, 'skills.json'))
@@ -129,6 +131,23 @@ export class Garage {
   async searchSkills(query: string): Promise<Found<SkillHit>> {
     // 'skill'이 들어간 저장소만 찾아야 관계없는 것이 덜 섞인다.
     return this.github.search(`${query} skill`.trim())
+  }
+
+  searchMcp(query: string): Promise<Found<McpHit>> {
+    return this.registry.search(query)
+  }
+
+  previewMcp(idOrAddress: string): Promise<McpPreview> {
+    return this.registry.preview(idOrAddress)
+  }
+
+  /** 입력한 값에는 키가 있을 수 있어 이름만 기록한다. */
+  installMcp(request: McpRequest): Promise<void> {
+    return this.write(async () => {
+      const name = request.name.trim()
+      await this.tool.installMcp(name, this.registry.build(request))
+      await this.history.add({ itemId: `mcp:${name}`, kind: 'mcp', name, action: 'install' })
+    })
   }
 
   searchPlugins(query: string): Promise<Found<PluginHit>> {

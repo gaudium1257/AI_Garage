@@ -1,11 +1,12 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import type { Found, PluginHit, SkillHit } from '../../shared/explore'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import type { Found, McpHit, McpPreview, PluginHit, SkillHit } from '../../shared/explore'
 import type { Inspection } from '../../shared/install'
 import type { Attempt } from './App'
 import { InstallFlow } from './InstallFlow'
+import { McpFlow } from './McpFlow'
 import { formatDate } from './view'
 
-const TABS = { skill: '스킬', plugin: '플러그인', address: '주소로 설치' }
+const TABS = { skill: '스킬', plugin: '플러그인', mcp: 'MCP', address: '주소로 설치' }
 type Tab = keyof typeof TABS
 
 interface Props {
@@ -19,23 +20,45 @@ export function ExploreScreen({ attempt, refreshItems, installed }: Props) {
   const [tab, setTab] = useState<Tab>('skill')
   const [pluginSeen, setPluginSeen] = useState(false)
   const [open, setOpen] = useState<Inspection | null>(null)
+  const [mcp, setMcp] = useState<McpPreview | null>(null)
   /** 내용을 받고 있는 것 */
   const [opening, setOpening] = useState<string | null>(null)
 
-  async function inspect(what: string, work: () => Promise<Inspection>) {
+  const main = useRef<HTMLElement>(null)
+  /** 살펴보기 전에 보던 자리 */
+  const scrolled = useRef(0)
+  const looking = open !== null || mcp !== null
+  useLayoutEffect(() => {
+    if (main.current) main.current.scrollTop = looking ? 0 : scrolled.current
+  }, [looking])
+
+  async function during(what: string, work: () => Promise<() => void>) {
     setOpening(what)
-    await attempt(async () => setOpen(await work()))
+    await attempt(async () => {
+      const open = await work()
+      scrolled.current = main.current?.scrollTop ?? 0
+      open()
+    })
     setOpening(null)
   }
+  const inspect: PartProps['inspect'] = (what, work) => during(what, async () => {
+    const found = await work()
+    return () => setOpen(found)
+  })
+  const lookMcp = (id: string) => during(id, async () => {
+    const preview = await window.garage.previewMcp(id)
+    return () => setMcp(preview)
+  })
 
   return (
-    <main className="wide">
+    <main ref={main} className="wide">
       <h2>탐색</h2>
       {open && (
         <InstallFlow key={open.token} found={open} attempt={attempt} refreshItems={refreshItems} close={() => setOpen(null)} />
       )}
+      {mcp && <McpFlow preview={mcp} attempt={attempt} refreshItems={refreshItems} close={() => setMcp(null)} />}
       {/* 살펴보고 돌아왔을 때 검색 결과가 남아 있도록 숨기기만 한다. */}
-      <div hidden={open !== null}>
+      <div hidden={looking}>
         <div className="tabs" role="group" aria-label="찾을 곳">
           {(Object.keys(TABS) as Tab[]).map((name) => (
             <button key={name} aria-pressed={tab === name} disabled={opening !== null} onClick={() => {
@@ -55,6 +78,9 @@ export function ExploreScreen({ attempt, refreshItems, installed }: Props) {
             <PluginSearch attempt={attempt} installed={installed} opening={opening} inspect={inspect} />
           </div>
         )}
+        <div hidden={tab !== 'mcp'}>
+          <McpSearch attempt={attempt} opening={opening} look={lookMcp} />
+        </div>
         <div hidden={tab !== 'address'}>
           <AddressForm opening={opening} inspect={inspect} />
         </div>
@@ -125,6 +151,47 @@ function PluginSearch({ attempt, installed, opening, inspect }: PartProps & Pick
         />
       )}
     </Search>
+  )
+}
+
+function McpSearch({ attempt, opening, look }: { attempt: Attempt; opening: string | null; look(id: string): Promise<void> }) {
+  const [address, setAddress] = useState('')
+  return (
+    <>
+      <Search<McpHit>
+        attempt={attempt}
+        label="MCP 검색"
+        placeholder="이름 세 글자 이상. 예: figma, notion"
+        about="공식 MCP 레지스트리에서 이름으로 찾습니다. 등록한 곳의 주인만 확인된 것이고, 안전한지 검사한 목록은 아닙니다."
+        search={window.garage.searchMcp}
+      >
+        {(hit) => (
+          <Hit
+            key={hit.id}
+            name={hit.title}
+            description={hit.description}
+            facts={[<b key="owner">등록한 곳 {hit.owner}</b>, hit.deprecated && '사용 중단됨']}
+            busy={opening === hit.id}
+            disabled={opening !== null}
+            look={() => void look(hit.id)}
+          />
+        )}
+      </Search>
+      <h3>주소로 추가</h3>
+      <form
+        className="address"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void look(address.trim())
+        }}
+      >
+        <input aria-label="MCP 주소" placeholder="https://example.com/mcp" value={address} onChange={(event) => setAddress(event.target.value)} />
+        <button className="act" disabled={!address.trim() || opening !== null}>
+          살펴보기
+        </button>
+      </form>
+      <p className="dim">검색에 없는 MCP는 만든 곳이 알려 준 인터넷 주소를 넣으세요.</p>
+    </>
   )
 }
 
@@ -204,7 +271,9 @@ function Search<T>({ attempt, label, placeholder, about, search, startNow, child
         {searching
           ? '찾고 있습니다.'
           : found &&
-            (found.hits.length < found.total
+            (found.more
+              ? `처음 ${found.hits.length}개를 보여 줍니다. 더 자세한 이름으로 찾으면 좁혀집니다.`
+              : found.hits.length < found.total
               ? `${found.total.toLocaleString('ko-KR')}개 중 ${found.hits.length}개를 보여 줍니다. 검색어를 더 넣으면 좁혀집니다.`
               : found.total === 0 ? '찾은 것이 없습니다.' : `${found.total}개를 찾았습니다.`)}
       </p>

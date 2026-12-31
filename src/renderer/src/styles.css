@@ -535,3 +535,39 @@ select {
 .act.back {
   margin: 6px 0 14px;
 }
+main h3 {
+  font-size: 15px;
+  margin: 28px 0 8px;
+}
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+legend {
+  padding: 0;
+  font-weight: 600;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.field label {
+  font-weight: 600;
+}
+.field label .dim {
+  font-weight: 400;
+  font-size: 13px;
+}
+.field input, .field select {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+.field > .dim {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

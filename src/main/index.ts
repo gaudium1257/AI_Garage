@@ -4,6 +4,7 @@ import { ClaudeModule } from './claude'
 import { claudeRunner } from './claude/cli'
 import { McpShelf, type Cipher } from './claude/mcp-shelf'
 import { claudePaths } from './claude/paths'
+import { McpRegistry } from './explore/registry'
 import { Garage } from './garage'
 import { GitHub } from './install/github'
 import { registerIpc } from './ipc'
@@ -59,8 +60,8 @@ if (!app.requestSingleInstanceLock()) {
     const shelf = safeStorage.isEncryptionAvailable() ? new McpShelf(join(dataFolder, 'mcp.json'), cipher) : undefined
     const claude = new ClaudeModule(claudePaths(), claudeRunner(dataFolder), backups, shelf)
     // Windows의 프록시 설정을 따르도록 Electron의 통신 기능을 쓴다.
-    const github = new GitHub((url, init) => net.fetch(url, init))
-    const garage = new Garage(claude, backups, dataFolder, github, () => net.isOnline())
+    const fetch = (url: string, init?: RequestInit) => net.fetch(url, init)
+    const garage = new Garage(claude, backups, dataFolder, new GitHub(fetch), () => net.isOnline(), new McpRegistry(fetch))
     // 지난번에 비정상으로 꺼졌으면 남아 있을 수 있다.
     void garage.dispose().catch(() => undefined)
     registerIpc(garage, backups.directory)
