@@ -3,9 +3,9 @@ import type { BackupEntry, HistoryAction, HistoryEntry } from '../../shared/hist
 import type { TrashEntry } from '../../shared/trash'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
-import { KIND_NAMES, formatTime } from './view'
+import { KIND_NAMES, folderName, formatTime } from './view'
 
-const ACTIONS: Record<HistoryAction, string> = { enable: '켬', disable: '끔', install: '설치', remove: '삭제', update: '업데이트', restore: '복구' }
+const ACTIONS: Record<HistoryAction, string> = { enable: '켬', disable: '끔', install: '설치', remove: '삭제', update: '업데이트', restore: '복구', inherit: 'PC 설정 따름으로 바꿈' }
 
 interface Props {
   undo(entryId: string): Promise<void>
@@ -38,12 +38,6 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
       return { text: `${entry.name} 스킬을 복구했습니다. 새 세션부터 적용됩니다.` }
     }).then(load)
 
-  // 같은 항목은 최근 기록부터 되돌릴 수 있다.
-  const latest = new Map<string, string>()
-  for (const entry of entries ?? []) {
-    if (entry.undoable && !entry.undoneAt && !latest.has(entry.itemId)) latest.set(entry.itemId, entry.id)
-  }
-
   return (
     <main className="wide">
       <h2>기록</h2>
@@ -53,11 +47,14 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
           <li key={entry.id}>
             <span>
               <b>{entry.name}</b> {KIND_NAMES[entry.kind]} {ACTIONS[entry.action]}
-              <span className="dim block">{formatTime(entry.at)}</span>
+              <span className="dim block">
+                {formatTime(entry.at)}
+                {entry.project && `, ${folderName(entry.project)} 프로젝트에서만`}
+              </span>
             </span>
             {entry.undoneAt ? (
               <span className="dim">되돌림</span>
-            ) : !entry.undoable ? null : latest.get(entry.itemId) === entry.id ? (
+            ) : !entry.undoable ? null : !entry.superseded ? (
               <button className="act" onClick={() => void undo(entry.id).then(load)}>
                 되돌리기
               </button>
@@ -100,10 +97,11 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
       {entries && backups.length === 0 && <p className="empty">아직 백업이 없습니다. 처음 바꿀 때 만들어집니다.</p>}
       <ul className="records">
         {backups.map((backup) => (
-          <li key={backup.id}>
+          <li key={`${backup.project ?? ''} ${backup.id}`}>
             <span>
               {formatTime(backup.savedAt)}
               {backup.original && <b> 최초 원본</b>}
+              <span className="dim block">{backup.project ? `${folderName(backup.project)} 프로젝트` : 'PC 전체'}</span>
             </span>
             <button className="act" onClick={() => setRestoring(backup)}>
               파일 전체 되돌리기
@@ -135,14 +133,14 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
           close={() => setRestoring(null)}
           confirm={() =>
             void attempt(async () => {
-              await window.garage.restoreBackup(restoring.id)
+              await window.garage.restoreBackup(restoring.id, restoring.project)
               await refreshItems()
               return { text: '설정 파일을 되돌렸습니다. 새 세션부터 적용됩니다.' }
             }).then(load)
           }
         >
           <p>
-            {formatTime(restoring.savedAt)} 상태로 돌아갑니다. 그 뒤에 Claude Code에서 바꾼 모델, 권한 같은 다른 설정도 함께
+            {restoring.project ? `${folderName(restoring.project)} 프로젝트의 ` : 'PC 전체 '}설정이 {formatTime(restoring.savedAt)} 상태로 돌아갑니다. 그 뒤에 Claude Code에서 바꾼 모델, 권한 같은 다른 설정도 함께
             사라집니다. 지금 상태는 백업에 남습니다.
           </p>
         </Confirm>

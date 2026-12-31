@@ -1,6 +1,7 @@
 import type { BackupEntry, HistoryEntry } from './history'
 import type { InstallPreview, InstallResult, Inspection } from './install'
 import type { Inventory } from './items'
+import type { Choice, Project, ProjectState } from './projects'
 import type { Nature, SummaryReport } from './summary'
 import type { TrashEntry } from './trash'
 import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from './updates'
@@ -35,7 +36,13 @@ export interface GarageApi {
   eraseTrash(trashIds: string[]): Promise<void>
   listHistory(): Promise<HistoryEntry[]>
   listBackups(): Promise<BackupEntry[]>
-  restoreBackup(backupId: string): Promise<void>
+  restoreBackup(backupId: string, project?: string): Promise<void>
+  listProjects(): Promise<Project[]>
+  /** 폴더를 고르는 창을 띄운다. 취소하면 null */
+  addProject(): Promise<Project[] | null>
+  setProjectHidden(path: string, hidden: boolean): Promise<Project[]>
+  projectState(path: string): Promise<ProjectState>
+  setInProject(path: string, itemId: string, choice: Choice): Promise<HistoryEntry | null>
   openItemFolder(itemId: string): Promise<void>
   openBackupFolder(): Promise<void>
   /** 항목의 출처를 기본 브라우저로 연다. */

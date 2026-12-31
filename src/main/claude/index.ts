@@ -1,13 +1,15 @@
-import { join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import type { Inventory, Item, ItemKind } from '../../shared/items'
+import type { Choice } from '../../shared/projects'
 import type { Backups } from '../safety/backups'
 import type { Applied, CatalogPlugin, PendingCommand, ToolModule } from '../tool-module'
 import { askClaude, type RunClaude } from './cli'
-import { isObject } from '../safety/config-file'
+import { isObject, readConfig } from '../safety/config-file'
 import { checkSkillName, installPlugin, installSkill } from './install'
 import { listMcp } from './mcp'
 import type { ClaudePaths } from './paths'
-import { listPlugins, refreshedPlugins, removePlugin, setPlugin, updatePlugin } from './plugins'
+import { listPlugins, readInstalled, refreshedPlugins, removePlugin, setPlugin, updatePlugin } from './plugins'
+import { isExposed, localSettings, readProject, restoreInProject, setInProject } from './project'
 import { listSkills, restoreSkill, setSkill } from './skills'
 
 export class ClaudeModule implements ToolModule {
@@ -38,6 +40,44 @@ export class ClaudeModule implements ToolModule {
       throw new Error('기록에 원래 값이 없어 되돌릴 수 없습니다.')
     }
     await setPlugin(this.paths, this.backups, this.run, key, before['enabled'])
+  }
+
+  /** 설정 폴더가 PC 전체 설정과 같은 곳은 프로젝트로 다루지 않는다. */
+  async recordedProjects(): Promise<string[]> {
+    const { projects } = await readConfig(this.paths.state)
+    return isObject(projects) ? Object.keys(projects).filter((path) => isAbsolute(path) && !this.isHome(path)) : []
+  }
+
+  projectSettingsFile(project: string): string {
+    if (this.isHome(project)) throw new Error('이 폴더의 설정은 PC 전체 설정이라 프로젝트로 쓸 수 없습니다.')
+    return localSettings(project)
+  }
+
+  async projectState(project: string) {
+    const [values, exposed] = await Promise.all([readProject(project), isExposed(project)])
+    return { ...values, exposed }
+  }
+
+  async setInProject(project: string, id: string, choice: Choice): Promise<Applied | null> {
+    const { kind, key } = parseId(id)
+    this.projectSettingsFile(project)
+    if (kind === 'skill') {
+      await this.skillFolder(id)
+    } else if (!(await readInstalled(this.run)).some((plugin) => plugin.id === key && plugin.scope === 'user')) {
+      throw new Error('설치된 플러그인을 찾지 못했습니다. 목록을 새로 고치세요.')
+    }
+    const before = await setInProject(this.backups, project, kind, key, choice)
+    return before && { kind, name: key, before }
+  }
+
+  restoreInProject(project: string, id: string, before: unknown): Promise<void> {
+    const { kind, key } = parseId(id)
+    return restoreInProject(this.backups, project, kind, key, before)
+  }
+
+  private isHome(project: string): boolean {
+    const same = (a: string, b: string) => resolve(a).toLowerCase() === resolve(b).toLowerCase()
+    return same(join(project, '.claude'), this.paths.config)
   }
 
   async skillFolder(id: string): Promise<{ name: string; folder: string }> {

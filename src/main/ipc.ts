@@ -1,5 +1,5 @@
 import { mkdir } from 'node:fs/promises'
-import { app, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { NATURES } from '../shared/summary'
 import type { GarageApi, Reply } from '../shared/api'
 import type { Garage } from './garage'
@@ -15,11 +15,11 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
     inspect: (address) => garage.inspect(text(address)),
     previewInstall: (token, key) => garage.previewInstall(text(token), text(key)),
     install: (token, key, approval) =>
-      garage.install(text(token), text(key), approval === undefined ? undefined : text(approval)),
+      garage.install(text(token), text(key), optional(approval)),
     updates: (force) => garage.updates(flag(force)),
     linkSource: (itemId, address) => garage.linkSource(text(itemId), text(address)),
     previewUpdate: (itemId) => garage.previewUpdate(text(itemId)),
-    update: (itemId, approval) => garage.update(text(itemId), approval === undefined ? undefined : text(approval)),
+    update: (itemId, approval) => garage.update(text(itemId), optional(approval)),
     listSummaries: () => garage.listSummaries(),
     setSummaryMode: (on) => garage.setSummaryMode(flag(on)),
     summarizeNext: () => garage.summarizeNext(),
@@ -37,7 +37,19 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
     },
     listHistory: () => garage.listHistory(),
     listBackups: () => garage.listBackups(),
-    restoreBackup: (backupId) => garage.restoreBackup(text(backupId)),
+    restoreBackup: (backupId, project) => garage.restoreBackup(text(backupId), optional(project)),
+    listProjects: () => garage.listProjects(),
+    addProject: async () => {
+      const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]!
+      const { filePaths } = await dialog.showOpenDialog(window, { title: '프로젝트 폴더 고르기', properties: ['openDirectory'] })
+      return filePaths[0] ? garage.addProject(filePaths[0]) : null
+    },
+    setProjectHidden: (path, hidden) => garage.setProjectHidden(text(path), flag(hidden)),
+    projectState: (path) => garage.projectState(text(path)),
+    setInProject: async (path, itemId, choice) => {
+      if (choice !== 'inherit' && choice !== 'on' && choice !== 'off') throw new Error('잘못된 요청입니다.')
+      return garage.setInProject(text(path), text(itemId), choice)
+    },
     openItemFolder: async (itemId) => {
       const folder = garage.shownItem(text(itemId))?.folder
       if (!folder) throw new Error('열 수 있는 폴더가 없습니다.')
@@ -74,6 +86,8 @@ function text(value: unknown): string {
   if (typeof value !== 'string') throw new Error('잘못된 요청입니다.')
   return value
 }
+
+const optional = (value: unknown): string | undefined => (value === undefined ? undefined : text(value))
 
 function flag(value: unknown): boolean {
   if (typeof value !== 'boolean') throw new Error('잘못된 요청입니다.')

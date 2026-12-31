@@ -1,9 +1,12 @@
 import type { Item, ItemKind } from '../../shared/items'
+import type { Choice, ProjectState } from '../../shared/projects'
 import type { Summary } from '../../shared/summary'
 
 export type Filter = 'all' | ItemKind
 
 export const KIND_NAMES: Record<ItemKind, string> = { skill: '스킬', plugin: '플러그인', mcp: 'MCP' }
+
+export const CHOICES: Record<Choice, string> = { inherit: 'PC 설정 따름', on: '켜기', off: '끄기' }
 
 /** 기획서 6.2의 적용 시점 안내 */
 export const WHEN_APPLIED: Record<ItemKind, string> = {
@@ -69,6 +72,18 @@ export function habitConflict(items: Item[], summaries: Record<string, Summary>)
     .map((item) => item.name)
   return names.length > 1 ? names : []
 }
+
+/** 이 프로젝트에서 실제로 켜지는지로 바꾼 목록. 프로젝트 설정이 PC 설정보다 우선한다. */
+export function itemsInProject(items: Item[], project: ProjectState): Item[] {
+  const enabledOf = (item: Item) => {
+    const value = item.lock ? undefined : (project.choices[item.id] ?? project.shared[item.id])
+    return value ? value === 'on' : item.enabled
+  }
+  const parents = new Map(items.map((item) => [item.id, enabledOf(item)]))
+  return items.map((item) => ({ ...item, enabled: item.partOf ? (parents.get(item.partOf) ?? item.enabled) : enabledOf(item) }))
+}
+
+export const folderName = (path: string): string => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
 
 export const stateName = (enabled: boolean): string => (enabled ? '켜짐' : '꺼짐')
 

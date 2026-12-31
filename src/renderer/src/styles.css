@@ -472,3 +472,26 @@ select {
 .problem .buttons {
   margin-top: 10px;
 }
+.scope {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.scope select {
+  color: var(--ink);
+  max-width: 190px;
+  padding: 7px 8px;
+}
+.scope-now {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.picker {
+  font-size: 13px;
+}
+.act.add {
+  margin-top: 14px;
+}

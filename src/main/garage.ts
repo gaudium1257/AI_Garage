@@ -2,14 +2,16 @@ import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
 import type { InstallPreview, InstallResult, Inspection } from '../shared/install'
 import type { Inventory, Item } from '../shared/items'
+import type { Choice, Project, ProjectState } from '../shared/projects'
 import type { Nature, SummaryReport } from '../shared/summary'
 import type { TrashEntry } from '../shared/trash'
 import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from '../shared/updates'
-import { History, publicEntry } from './history'
+import { History, isSuperseded, publicEntry } from './history'
 import type { GitHub } from './install/github'
 import { Installer } from './install/installer'
 import { SkillRecords } from './install/records'
 import { Updater } from './install/updater'
+import { Projects } from './projects'
 import type { Backups } from './safety/backups'
 import { Summaries, promptFor } from './summaries'
 import { Trash } from './trash'
@@ -19,6 +21,7 @@ import { UnexpectedToolResult, type ToolModule } from './tool-module'
 export class Garage {
   private readonly history: History
   private readonly records: SkillRecords
+  private readonly projects: Projects
   private readonly trash: Trash
   private readonly installer: Installer
   private readonly updater: Updater
@@ -36,6 +39,7 @@ export class Garage {
   ) {
     this.history = new History(join(dataFolder, 'history.json'))
     this.records = new SkillRecords(join(dataFolder, 'skills.json'))
+    this.projects = new Projects(join(dataFolder, 'projects.json'), () => tool.recordedProjects())
     this.trash = new Trash(join(dataFolder, 'trash'))
     this.summaries = new Summaries(join(dataFolder, 'summaries.json'))
     this.installer = new Installer(tool, github, this.records, join(dataFolder, 'temp', 'install'))
@@ -86,11 +90,15 @@ export class Garage {
       if (!entry) throw new Error('기록을 찾지 못했습니다.')
       if (entry.before === undefined) throw new Error('되돌릴 수 없는 기록입니다.')
       if (entry.undoneAt) throw new Error('이미 되돌린 기록입니다.')
-      // 같은 항목을 그 뒤에 또 바꿨다면, 오래된 기록으로 최근 선택을 덮어쓰지 않는다.
-      if (entries.slice(0, index).some((later) => later.itemId === entry.itemId && later.before !== undefined && !later.undoneAt)) {
+      if (isSuperseded(entries, index)) {
         throw new Error('이 항목을 나중에 또 바꿨습니다. 최근 기록부터 되돌리세요.')
       }
-      await this.tool.restore(entry.itemId, entry.before)
+      if (entry.project) {
+        const { path } = await this.projects.find(entry.project)
+        await this.tool.restoreInProject(path, entry.itemId, entry.before)
+      } else {
+        await this.tool.restore(entry.itemId, entry.before)
+      }
       await this.history.markUndone(entryId)
     })
   }
@@ -218,16 +226,74 @@ export class Garage {
   }
 
   listHistory(): Promise<HistoryEntry[]> {
-    return this.inOrder(async () => (await this.history.all()).map(publicEntry))
+    return this.inOrder(async () => {
+      const entries = await this.history.all()
+      return entries.map((entry, index) => publicEntry(entry, isSuperseded(entries, index)))
+    })
   }
 
   listBackups(): Promise<BackupEntry[]> {
-    return this.inOrder(() => this.backups.list(this.tool.settingsFile))
+    return this.inOrder(async () => {
+      const projects = await this.projects.list()
+      const lists = await Promise.all(
+        projects.map(async ({ path }) =>
+          (await this.backups.list(this.tool.projectSettingsFile(path))).map((backup) => ({ ...backup, project: path }))
+        )
+      )
+      return [...(await this.backups.list(this.tool.settingsFile)), ...lists.flat()]
+    })
   }
 
   /** 설정 파일 전체를 되돌린다. 이후의 다른 변경도 사라진다. */
-  restoreBackup(backupId: string): Promise<void> {
-    return this.write(() => this.backups.restore(this.tool.settingsFile, backupId))
+  restoreBackup(backupId: string, project?: string): Promise<void> {
+    return this.write(async () => {
+      const file = project
+        ? this.tool.projectSettingsFile((await this.projects.find(project)).path)
+        : this.tool.settingsFile
+      await this.backups.restore(file, backupId)
+    })
+  }
+
+  listProjects(): Promise<Project[]> {
+    return this.inOrder(() => this.projects.list())
+  }
+
+  addProject(path: string): Promise<Project[]> {
+    return this.inOrder(async () => {
+      this.tool.projectSettingsFile(path)
+      await this.projects.add(path)
+      return this.projects.list()
+    })
+  }
+
+  setProjectHidden(path: string, hidden: boolean): Promise<Project[]> {
+    return this.inOrder(async () => {
+      await this.projects.setHidden((await this.projects.find(path)).path, hidden)
+      return this.projects.list()
+    })
+  }
+
+  projectState(path: string): Promise<ProjectState> {
+    return this.inOrder(async () => {
+      const project = await this.projects.find(path)
+      return { path: project.path, name: project.name, ...(await this.tool.projectState(project.path)) }
+    })
+  }
+
+  /** 한 프로젝트에서만 바꾼다. 이미 고른 값이면 null */
+  setInProject(path: string, itemId: string, choice: Choice): Promise<HistoryEntry | null> {
+    return this.write(async () => {
+      const project = (await this.projects.find(path)).path
+      const applied = await this.tool.setInProject(project, itemId, choice)
+      if (!applied) return null
+      const action = choice === 'on' ? 'enable' : choice === 'off' ? 'disable' : 'inherit'
+      try {
+        return await this.history.add({ itemId, action, project, ...applied })
+      } catch (error) {
+        await this.tool.restoreInProject(project, itemId, applied.before)
+        throw error
+      }
+    })
   }
 
   /** 목록에 보이던 이름으로 기록한다. */
