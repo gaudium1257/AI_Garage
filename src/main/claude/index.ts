@@ -1,12 +1,13 @@
+import { join } from 'node:path'
 import type { Inventory, Item, ItemKind } from '../../shared/items'
 import type { Backups } from '../safety/backups'
 import type { Applied, PendingCommand, ToolModule } from '../tool-module'
 import type { RunClaude } from './cli'
 import { isObject } from '../safety/config-file'
-import { installPlugin, installSkill } from './install'
+import { checkSkillName, installPlugin, installSkill } from './install'
 import { listMcp } from './mcp'
 import type { ClaudePaths } from './paths'
-import { listPlugins, setPlugin } from './plugins'
+import { listPlugins, removePlugin, setPlugin } from './plugins'
 import { listSkills, restoreSkill, setSkill } from './skills'
 
 export class ClaudeModule implements ToolModule {
@@ -26,9 +27,7 @@ export class ClaudeModule implements ToolModule {
       const changed = await setPlugin(this.paths, this.backups, this.run, key, enabled)
       return changed ? { kind, name: key, before: { enabled: !enabled } } : null
     }
-    const skill = (await listSkills(this.paths)).find((item) => item.id === id)
-    if (!skill) throw new Error('스킬을 찾지 못했습니다. 목록을 새로 고치세요.')
-    if (skill.lock) throw new Error(`${skill.lock.reason} ${skill.lock.where}에서 바꿀 수 있습니다.`)
+    await this.skillFolder(id)
     return setSkill(this.paths, this.backups, key, enabled)
   }
 
@@ -39,6 +38,25 @@ export class ClaudeModule implements ToolModule {
       throw new Error('기록에 원래 값이 없어 되돌릴 수 없습니다.')
     }
     await setPlugin(this.paths, this.backups, this.run, key, before['enabled'])
+  }
+
+  async skillFolder(id: string): Promise<{ name: string; folder: string }> {
+    const skill = (await listSkills(this.paths)).find((item) => item.id === id)
+    if (!skill?.folder) throw new Error('스킬을 찾지 못했습니다. 목록을 새로 고치세요.')
+    if (skill.lock) throw new Error(`${skill.lock.reason} 바꿀 수 있는 곳: ${skill.lock.where}`)
+    return { name: skill.name, folder: skill.folder }
+  }
+
+  skillPlace(name: string): string {
+    checkSkillName(name)
+    return join(this.paths.skills, name)
+  }
+
+  async removePlugin(id: string, withData: boolean): Promise<string> {
+    const { kind, key } = parseId(id)
+    if (kind !== 'plugin') throw new Error('플러그인이 아닙니다.')
+    await removePlugin(this.paths, this.backups, this.run, key, withData)
+    return key
   }
 
   installSkill(from: string, name: string): Promise<void> {

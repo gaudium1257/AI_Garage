@@ -22,6 +22,11 @@ export interface ToolModule {
   setEnabled(id: string, enabled: boolean): Promise<Applied | null>
   restore(id: string, before: unknown): Promise<void>
   installSkill(from: string, name: string): Promise<void>
+  /** 삭제할 수 있는 스킬이면 그 폴더. 아니면 이유를 오류로 알린다. */
+  skillFolder(id: string): Promise<{ name: string; folder: string }>
+  /** 스킬이 원래 있어야 할 자리 */
+  skillPlace(name: string): string
+  removePlugin(id: string, withData: boolean): Promise<string>
   /** 허락이 필요한 명령이 있으면 설치하지 않고 돌려준다. */
   installPlugin(source: string, marketplace: string, name: string, approval?: string): Promise<PendingCommand | null>
 }

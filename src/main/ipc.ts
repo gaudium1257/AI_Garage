@@ -15,6 +15,13 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
     previewInstall: (token, key) => garage.previewInstall(text(token), text(key)),
     install: (token, key, approval) =>
       garage.install(text(token), text(key), approval === undefined ? undefined : text(approval)),
+    remove: (itemId, withData) => garage.remove(text(itemId), flag(withData)),
+    listTrash: () => garage.listTrash(),
+    restoreTrash: (trashId) => garage.restoreTrash(text(trashId)),
+    eraseTrash: async (trashIds) => {
+      if (!Array.isArray(trashIds)) throw new Error('잘못된 요청입니다.')
+      await garage.eraseTrash(trashIds.map(text))
+    },
     listHistory: () => garage.listHistory(),
     listBackups: () => garage.listBackups(),
     restoreBackup: (backupId) => garage.restoreBackup(text(backupId)),

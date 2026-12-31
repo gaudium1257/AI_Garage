@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Inventory } from '../../shared/items'
+import type { Inventory, Item } from '../../shared/items'
 import { HistoryScreen } from './HistoryScreen'
 import { InstallScreen } from './InstallScreen'
 import { InstalledScreen } from './InstalledScreen'
@@ -68,6 +68,14 @@ export function App() {
     setBusy((now) => new Set([...now].filter((other) => other !== id)))
   }
 
+  const remove = (item: Item, withData: boolean) =>
+    attempt(async () => {
+      await window.garage.remove(item.id, withData)
+      await refresh()
+      const where = item.kind === 'skill' ? ' 기록의 휴지통에서 복구할 수 있습니다.' : ''
+      return { text: `${item.name} ${KIND_NAMES[item.kind]}을 삭제했습니다.${where} ${WHEN_APPLIED[item.kind]}` }
+    })
+
   async function undo(entryId: string) {
     setNotice(null)
     await attempt(async () => {
@@ -118,6 +126,7 @@ export function App() {
           loading={loading}
           busy={busy}
           toggle={toggle}
+          remove={remove}
           refresh={refresh}
           attempt={attempt}
         />

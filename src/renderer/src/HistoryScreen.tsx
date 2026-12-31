@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { BackupEntry, HistoryAction, HistoryEntry } from '../../shared/history'
+import type { TrashEntry } from '../../shared/trash'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
 import { KIND_NAMES, formatTime } from './view'
 
-const ACTIONS: Record<HistoryAction, string> = { enable: '켬', disable: '끔', install: '설치' }
+const ACTIONS: Record<HistoryAction, string> = { enable: '켬', disable: '끔', install: '설치', remove: '삭제', restore: '복구' }
 
 interface Props {
   undo(entryId: string): Promise<void>
@@ -15,17 +16,27 @@ interface Props {
 export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null)
   const [backups, setBackups] = useState<BackupEntry[]>([])
+  const [trash, setTrash] = useState<TrashEntry[]>([])
+  const [erasing, setErasing] = useState<TrashEntry[] | null>(null)
   const [restoring, setRestoring] = useState<BackupEntry | null>(null)
 
   const load = useCallback(
     () =>
       attempt(async () => {
         setEntries(await window.garage.listHistory())
+        setTrash(await window.garage.listTrash())
         setBackups(await window.garage.listBackups())
       }),
     [attempt]
   )
   useEffect(() => void load(), [load])
+
+  const restoreTrash = (entry: TrashEntry) =>
+    attempt(async () => {
+      await window.garage.restoreTrash(entry.id)
+      await refreshItems()
+      return { text: `${entry.name} 스킬을 복구했습니다. 새 세션부터 적용됩니다.` }
+    }).then(load)
 
   // 같은 항목은 최근 기록부터 되돌릴 수 있다.
   const latest = new Map<string, string>()
@@ -57,6 +68,33 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
         ))}
       </ul>
 
+      <h2>휴지통</h2>
+      <p className="dim">삭제한 스킬이 들어 있습니다. 직접 비우기 전에는 지워지지 않습니다.</p>
+      {entries && trash.length === 0 && <p className="empty">휴지통이 비어 있습니다.</p>}
+      <ul className="records">
+        {trash.map((entry) => (
+          <li key={entry.id}>
+            <span>
+              <b>{entry.name}</b> {entry.previousVersion && '이전 버전'}
+              <span className="dim block">{formatTime(entry.deletedAt)}</span>
+            </span>
+            <span className="buttons">
+              <button className="act" onClick={() => void restoreTrash(entry)}>
+                복구
+              </button>
+              <button className="act danger" onClick={() => setErasing([entry])}>
+                완전히 삭제
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {trash.length > 1 && (
+        <button className="act danger" onClick={() => setErasing(trash)}>
+          휴지통 비우기
+        </button>
+      )}
+
       <h2>설정 파일 백업</h2>
       <p className="dim">Claude Code 설정 파일 전체를 그때로 되돌립니다. 최초 원본 1개와 최근 10개를 보관합니다.</p>
       {entries && backups.length === 0 && <p className="empty">아직 백업이 없습니다. 처음 바꿀 때 만들어집니다.</p>}
@@ -73,6 +111,22 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
           </li>
         ))}
       </ul>
+      {erasing && (
+        <Confirm
+          title={erasing.length === 1 ? `${erasing[0]!.name} 스킬을 완전히 삭제할까요?` : `휴지통의 스킬 ${erasing.length}개를 모두 삭제할까요?`}
+          action="완전히 삭제"
+          danger
+          close={() => setErasing(null)}
+          confirm={() =>
+            void attempt(async () => {
+              await window.garage.eraseTrash(erasing.map((entry) => entry.id))
+              return { text: '완전히 삭제했습니다.' }
+            }).then(load)
+          }
+        >
+          <p>파일이 지워지고 되돌릴 수 없습니다.</p>
+        </Confirm>
+      )}
       {restoring && (
         <Confirm
           title="설정 파일 전체를 되돌릴까요?"
