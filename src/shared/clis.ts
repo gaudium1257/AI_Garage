@@ -5,13 +5,14 @@ export interface Package {
   id: string
 }
 
-export type CliAction = 'install' | 'remove'
+export type CliAction = 'install' | 'remove' | 'update'
 
 /** 실행할 명령의 인자. 확인 화면에 보여 주는 것과 실제로 실행하는 것이 같도록 한곳에서 만든다. */
 export function argumentsOf(action: CliAction, { manager, id }: Package): string[] {
-  if (manager === 'npm') return [action === 'install' ? 'install' : 'uninstall', '--global', id]
-  const agree = action === 'install' ? ['--accept-package-agreements'] : []
-  return [action === 'install' ? 'install' : 'uninstall', '--id', id, '--exact', '--source', 'winget', '--accept-source-agreements', ...agree, '--disable-interactivity']
+  if (manager === 'npm') return action === 'remove' ? ['uninstall', '--global', id] : ['install', '--global', action === 'update' ? `${id}@latest` : id]
+  const command = { install: 'install', remove: 'uninstall', update: 'upgrade' }[action]
+  const agree = action === 'remove' ? [] : ['--accept-package-agreements']
+  return [command, '--id', id, '--exact', '--source', 'winget', '--accept-source-agreements', ...agree, '--disable-interactivity']
 }
 
 /** 터미널에서 명령어로 쓰는 프로그램 */
@@ -27,6 +28,8 @@ export interface Cli {
   package?: Package
   /** `winget`이나 `npm`으로 설치해서 앱이 관리할 수 있는지 */
   managed: boolean
+  /** 새 버전이 있으면 그 버전 */
+  latest?: string
 }
 
 export interface Need {

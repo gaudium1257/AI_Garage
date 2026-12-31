@@ -15,6 +15,11 @@ export function fakePrograms(start: Partial<FakePc> = {}) {
   const control = { fail: false, appears: true }
   const calls: string[] = []
   const programs: Programs = {
+    latest: async (id) => {
+      calls.push(`latest ${id}`)
+      if (control.fail) throw new Error('연결 없음')
+      return pc.store[id]?.version
+    },
     refresh: async () => void calls.push('PATH 새로 읽기'),
     find: async (command) => (Object.hasOwn(pc.commands, command) ? `C:\\fake\\${command}.exe` : undefined),
     run: async (path, args) => {
@@ -22,17 +27,17 @@ export function fakePrograms(start: Partial<FakePc> = {}) {
       calls.push([command, ...args].join(' '))
       const reply = (stdout: string, code = 0) => ({ code, stdout, stderr: '' })
       if (command === 'winget' && args[0] === 'list') {
-        return reply(['이름    장치 ID    버전', '-----', ...Object.entries(pc.winget).map(([id, version]) => `어떤 앱 1.0 (x64)   ${id}   ${version}`)].join('\r\n'))
+        return reply(['이름    장치 ID    버전', '-----', ...Object.entries(pc.winget).map(([id, version]) => `어떤 앱 1.0 (x64)   ${id}   ${version}   ${pc.store[id] && pc.store[id].version !== version ? pc.store[id].version : ''}`)].join('\r\n'))
       }
       if (command === 'npm' && args[0] === 'ls') {
         return reply(JSON.stringify({ dependencies: Object.fromEntries(Object.entries(pc.npm).map(([id, version]) => [id, { version }])) }), 1)
       }
       if (command === 'winget' || command === 'npm') {
-        const id = command === 'npm' ? args[args[0] === 'view' ? 1 : 2]! : args[args.indexOf('--id') + 1]!
+        const id = command === 'npm' ? args[args[0] === 'view' ? 1 : 2]!.replace(/(?<=.)@latest$/, '') : args[args.indexOf('--id') + 1]!
         const found = pc.store[id]
         if (['show', 'view'].includes(args[0]!)) return reply('', found ? 0 : 1)
         if (control.fail || !found) return { code: 1603, stdout: '   - \r 10%\r\n설치 관리자가 실패했습니다. 종료 코드: 1603\r\n\r\n', stderr: 'npm error code E404\nnpm error 찾을 수 없음\n' }
-        if (args[0] === 'install') {
+        if (args[0] !== 'uninstall') {
           pc[command][id] = found.version
           if (control.appears) pc.commands[found.command] = found.version
         } else {

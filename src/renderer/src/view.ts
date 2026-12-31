@@ -1,3 +1,4 @@
+import type { CliAction } from '../../shared/clis'
 import type { Item, ItemKind, Lock } from '../../shared/items'
 import type { Choice, ProjectState } from '../../shared/projects'
 import type { Summary } from '../../shared/summary'
@@ -5,6 +6,8 @@ import type { Summary } from '../../shared/summary'
 export type Filter = 'all' | ItemKind
 
 export const KIND_NAMES: Record<ItemKind, string> = { skill: '스킬', plugin: '플러그인', mcp: 'MCP' }
+
+export const CLI_ACTIONS: Record<CliAction, string> = { install: '설치', remove: '삭제', update: '업데이트' }
 
 /** 받침에 맞춘 조사까지 붙인 이름 */
 export const KIND_OBJECTS: Record<ItemKind, string> = { skill: '스킬을', plugin: '플러그인을', mcp: 'MCP를' }

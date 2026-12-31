@@ -8,7 +8,7 @@ interface Props {
   loading: boolean
   items: Item[]
   /** `packages`가 false면 패키지 목록은 다시 읽지 않는다. */
-  refresh(packages?: boolean): Promise<void>
+  refresh(packages?: boolean, checkNow?: boolean): Promise<void>
   attempt: Attempt
   /** 설치하거나 지우는 중인 프로그램 */
   changing: string | null
@@ -45,7 +45,7 @@ export function CliScreen({ report, loading, items, refresh, attempt, changing, 
       <h2>CLI</h2>
       <p className="dim">클로드가 터미널에서 명령어로 쓰는 프로그램입니다. 켜고 끄는 것은 없습니다.</p>
       <div className="buttons">
-        <button className="act" disabled={loading} onClick={() => void refresh()}>
+        <button className="act" disabled={loading} onClick={() => void refresh(true, true)}>
           {loading ? '확인하는 중' : '새로 고침'}
         </button>
       </div>
@@ -121,6 +121,8 @@ function Row({ cli, users, complete, changing, ask, drop }: RowProps) {
         <b>{cli.command}</b> <span className="dim">{cli.installed ? (cli.version ?? '버전 모름') : '없음'}</span>
         {cli.about && <span className="block">{cli.about}</span>}
         <span className="dim facts">
+          {cli.latest && <b>새 버전 {cli.latest}</b>}
+          {cli.latest && cli.command === 'claude' && <span>업데이트는 Claude Code를 모두 닫고 터미널에서 claude update</span>}
           {how && <span title={cli.path}>{how}</span>}
           {users.length > 0 && <span title={users.join(', ')}>쓰는 스킬: {shown}</span>}
         </span>
@@ -131,9 +133,14 @@ function Row({ cli, users, complete, changing, ask, drop }: RowProps) {
             {changing === cli.command ? '설치하는 중' : '설치'}
           </button>
         )}
+        {cli.latest && cli.command !== 'claude' && (
+          <button className="act" disabled={changing !== null} aria-label={`${cli.command} 업데이트`} onClick={() => ask(cli, 'update')}>
+            {changing === cli.command ? '바꾸는 중' : '업데이트'}
+          </button>
+        )}
         {cli.managed && cli.command !== 'claude' && (
           <button className="act danger" disabled={changing !== null} aria-label={`${cli.command} 삭제`} onClick={() => ask(cli, 'remove')}>
-            {changing === cli.command ? '삭제하는 중' : '삭제'}
+            {changing === cli.command ? '바꾸는 중' : '삭제'}
           </button>
         )}
         {cli.group === 'added' && (

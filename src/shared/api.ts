@@ -47,9 +47,10 @@ export interface GarageApi {
   setNature(itemId: string, nature: Nature | undefined): Promise<SummaryReport>
   /** `withData`는 플러그인의 저장 데이터까지 지울지. 스킬은 휴지통으로 간다. */
   remove(itemId: string, withData: boolean): Promise<void>
-  /** 설치된 CLI와, 스킬마다 필요한 것. `quick`이면 설치한 방법은 확인하지 않고 빨리 답한다. */
-  listClis(quick: boolean): Promise<CliReport>
-  /** 사용자가 확인한 패키지를 `winget`이나 `npm`으로 설치하거나 지운다. 몇 분 걸릴 수 있다. 돌려주는 글은 더 알려 줄 것 */
+  /** 설치된 CLI와, 스킬마다 필요한 것. `quick`이면 설치한 방법은 확인하지 않고 빨리 답한다.
+   *  `checkNow`면 하루가 지나지 않았어도 새 버전을 확인한다. */
+  listClis(quick: boolean, checkNow: boolean): Promise<CliReport>
+  /** 사용자가 확인한 패키지를 `winget`이나 `npm`으로 설치하거나 지우거나 업데이트한다. 몇 분 걸릴 수 있다. 돌려주는 글은 더 알려 줄 것 */
   changeCli(command: string, action: CliAction, shown: Package): Promise<string>
   /** 목록에 더하기만 하고 설치하지 않는다. */
   addCli(command: string, target: Package): Promise<void>

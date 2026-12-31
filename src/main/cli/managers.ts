@@ -7,13 +7,15 @@ export interface InstalledPackage {
   manager: Manager
   id: string
   version: string
+  /** 새 버전이 있으면 그 버전 */
+  latest?: string
 }
 
 /** `winget`의 출력은 Windows 언어마다 달라, 제목은 읽지 않고 패키지 이름과 버전의 모양으로 찾는다. */
 export function parseWinget(text: string): InstalledPackage[] {
   return text.split(/\r?\n/).flatMap((line) => {
-    const found = /\s([\w+-]+(?:\.[\w+-]+)+)\s+((?:[<>] )?\d\S*)(?:\s|$)/.exec(line)
-    return found ? [{ manager: 'winget' as const, id: found[1]!, version: found[2]! }] : []
+    const found = /\s([\w+-]+(?:\.[\w+-]+)+)\s+((?:[<>] )?\d\S*)(?: \([^)]*\))?(?:\s+(\d\S*))?(?:\s|$)/.exec(line)
+    return found ? [{ manager: 'winget' as const, id: found[1]!, version: found[2]!, latest: found[3] }] : []
   })
 }
 
@@ -23,6 +25,16 @@ export function parseNpm(text: string): InstalledPackage[] {
   return Object.entries(all).flatMap(([id, one]) =>
     isObject(one) && typeof one['version'] === 'string' ? [{ manager: 'npm' as const, id, version: one['version'] }] : []
   )
+}
+
+/** `a`가 `b`보다 새 버전인지. 숫자만 차례로 비교한다. */
+export function isNewer(a: string, b: string): boolean {
+  const [left, right] = [a, b].map((version) => (version.split('-')[0]!.match(/\d+/g) ?? []).map(Number))
+  for (let i = 0; i < Math.max(left!.length, right!.length); i++) {
+    const difference = (left![i] ?? 0) - (right![i] ?? 0)
+    if (difference !== 0) return difference > 0
+  }
+  return false
 }
 
 /** 설치된 패키지 전부. 한쪽을 읽지 못해도 다른 쪽은 돌려준다. */
@@ -78,7 +90,7 @@ export async function change(programs: Programs, action: CliAction, target: Pack
   const result = await programs.run(await pathOf(programs, target.manager), argumentsOf(action, target), 30)
   if (result.code === 0) return
   const reason = reasonOf(target.manager, result)
-  throw new Error(`${target.manager}이 ${action === 'install' ? '설치하지' : '삭제하지'} 못했습니다.${reason && ` ${target.manager}의 답: ${reason}`}`)
+  throw new Error(`${target.manager}이 ${{ install: '설치하지', remove: '삭제하지', update: '업데이트하지' }[action]} 못했습니다.${reason && ` ${target.manager}의 답: ${reason}`}`)
 }
 
 function reasonOf(manager: Manager, { stdout, stderr }: CliResult): string {

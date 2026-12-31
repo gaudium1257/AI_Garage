@@ -11,7 +11,7 @@ import { HistoryScreen } from './HistoryScreen'
 import { InstalledScreen } from './InstalledScreen'
 import { PresetScreen } from './PresetScreen'
 import { SettingsScreen } from './SettingsScreen'
-import { CHOICES, KIND_NAMES, KIND_OBJECTS, WHEN_APPLIED, stateName, withEnabled, type Filter } from './view'
+import { CHOICES, CLI_ACTIONS, KIND_NAMES, KIND_OBJECTS, WHEN_APPLIED, stateName, withEnabled, type Filter } from './view'
 
 type Screen = Filter | 'cli' | 'explore' | 'presets' | 'history' | 'settings'
 
@@ -19,6 +19,12 @@ export interface Notice {
   text: string
   error?: boolean
   undoId?: string
+}
+
+const CLI_RESULTS: Record<CliAction, string> = {
+  install: '설치했습니다. 새 세션과 새 터미널부터 쓸 수 있습니다.',
+  remove: '삭제했습니다.',
+  update: '업데이트했습니다.'
 }
 
 const READ_SKILL_NOTICE = 'readSkillNoticeShown'
@@ -46,17 +52,17 @@ export function App() {
   const [changingCli, setChangingCli] = useState<string | null>(null)
 
   /** 몇 초 걸리므로 목록을 먼저 보여 준 뒤에 읽는다. 겹치면 마지막 것만 쓴다. */
-  const refreshClis = useCallback(async (packages = true) => {
+  const refreshClis = useCallback(async (packages = true, checkNow = false) => {
     const turn = ++lastCliRead.current
     setReadingClis(true)
     try {
       const show = (report: CliReport) => turn === lastCliRead.current && setClis((now) => (now?.complete && !report.complete ? now : report))
       // 바로 알 수 있는 것부터 보여 준다.
-      const quick = window.garage.listClis(true)
-      const full = packages ? window.garage.listClis(false) : undefined
+      const quick = window.garage.listClis(true, false)
+      const full = packages ? window.garage.listClis(false, checkNow) : undefined
       const first = await quick
       show(first)
-      if (full || !first.complete) show(await (full ?? window.garage.listClis(false)))
+      if (full || !first.complete) show(await (full ?? window.garage.listClis(false, false)))
     } catch (error) {
       setNotice({ text: `CLI 목록을 읽지 못했습니다. ${messageOf(error)}`, error: true })
     } finally {
@@ -183,7 +189,7 @@ export function App() {
     setChangingCli(command)
     await attempt(async () => {
       const note = await window.garage.changeCli(command, action, shown!)
-      return { text: `${command}: ${action === 'install' ? '설치했습니다. 새 세션과 새 터미널부터 쓸 수 있습니다.' : '삭제했습니다.'} ${note}`.trim() }
+      return { text: `${command}: ${CLI_RESULTS[action]} ${note}`.trim() }
     })
     setChangingCli(null)
     void refreshClis()
@@ -289,8 +295,8 @@ export function App() {
       )}
       {askingCli && (
         <Confirm
-          title={`${askingCli.cli.command}: ${askingCli.action === 'install' ? '설치할까요?' : '삭제할까요?'}`}
-          action={askingCli.action === 'install' ? '설치' : '삭제'}
+          title={`${askingCli.cli.command}: ${CLI_ACTIONS[askingCli.action]}할까요?`}
+          action={CLI_ACTIONS[askingCli.action]}
           danger={askingCli.action === 'remove'}
           close={() => setAskingCli(null)}
           confirm={() => void changeCli(askingCli.cli, askingCli.action)}
@@ -301,7 +307,7 @@ export function App() {
             {askingCli.action === 'remove'
               ? `휴지통에 남지 않으며, 다시 쓰려면 새로 설치해야 합니다.${askingCli.cli.command === 'node' ? ' npm으로 설치한 프로그램도 함께 쓸 수 없게 됩니다.' : ''}`
               : askingCli.cli.package!.manager === 'winget'
-                ? '설치하면 그 프로그램의 사용 조건에 동의하는 것입니다. 크기에 따라 몇 분 걸릴 수 있습니다.'
+                ? `${askingCli.action === 'update' ? '그 프로그램을 쓰는 창은 먼저 닫으세요. ' : ''}진행하면 그 프로그램의 사용 조건에 동의하는 것입니다. 크기에 따라 몇 분 걸릴 수 있습니다.`
                 : 'npm 패키지는 설치하면서 프로그램을 실행할 수 있습니다. 믿을 수 있는 것인지 확인하세요.'}
           </p>
         </Confirm>

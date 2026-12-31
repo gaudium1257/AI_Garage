@@ -1,11 +1,13 @@
 import type { Cli, CliAction, CliReport, Need, Package } from '../../shared/clis'
 import type { Item } from '../../shared/items'
 import { KNOWN, knownCli, mainName } from './catalog'
-import { change, checkPackage, installedPackages, type InstalledPackage } from './managers'
+import { change, checkPackage, installedPackages, isNewer, type InstalledPackage } from './managers'
 import { checkCommand, Needs } from './needs'
 import { atomicWrite } from '../safety/atomic-write'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
 import type { Programs } from './programs'
+
+const DAY = 24 * 60 * 60 * 1000
 
 type Listed = Awaited<ReturnType<typeof installedPackages>>
 
@@ -21,7 +23,10 @@ export class Clis {
     needsFile: string,
     /** 직접 추가한 것의 목록 */
     private readonly file: string,
-    private readonly programs: Programs
+    /** npm에 새 버전을 물은 때와 답 */
+    private readonly updatesFile: string,
+    private readonly programs: Programs,
+    private readonly isOnline: () => boolean
   ) {
     this.needs = new Needs(needsFile, programs)
   }
@@ -31,8 +36,8 @@ export class Clis {
   }
 
   /** `quick`이면 몇 초 걸리는 `winget`과 `npm`에 새로 묻지 않고, 읽어 둔 것이 있으면 쓴다. */
-  async report(items: Item[], quick: boolean): Promise<CliReport> {
-    const [needs, listed] = await Promise.all([this.needs.of(items), quick ? this.listed : this.readPackages()])
+  async report(items: Item[], quick: boolean, checkNow = false): Promise<CliReport> {
+    const [needs, listed] = await Promise.all([this.needs.of(items), quick ? this.listed : this.readPackages(checkNow)])
     const { packages, problems } = listed ?? { packages: [], problems: [] }
     const used = Object.values(needs).flat().filter((need) => need.kind === 'cli').map((need) => need.name)
     const added = await this.added()
@@ -41,8 +46,8 @@ export class Clis {
   }
 
   /** 겹쳐 물으면 한 번만 읽는다. */
-  private readPackages(): Promise<Listed> {
-    const listing = this.listing ?? installedPackages(this.programs)
+  private readPackages(checkNow = false): Promise<Listed> {
+    const listing = (!checkNow && this.listing) || this.listPackages(checkNow)
     this.listing = listing
     return listing.then((listed) => {
       // 읽는 사이에 무언가를 설치하거나 지웠으면 남겨 두지 않는다.
@@ -54,24 +59,53 @@ export class Clis {
     })
   }
 
+  private async listPackages(checkNow: boolean): Promise<Listed> {
+    const listed = await installedPackages(this.programs)
+    // 앱이 다루는 것만 묻는다. 다른 패키지의 이름은 밖으로 보내지 않는다.
+    const known = new Set([...KNOWN.flatMap((one) => one.packages), ...Object.values(await this.added())].filter((one) => one.manager === 'npm').map((one) => one.id))
+    const latest = await this.latestNpm(listed.packages.filter((one) => one.manager === 'npm' && known.has(one.id)).map((one) => one.id), checkNow)
+    const packages = listed.packages.map((one) => {
+      const version = one.manager === 'npm' ? latest[one.id] : undefined
+      return version && isNewer(version, one.version) ? { ...one, latest: version } : one
+    })
+    return { ...listed, packages }
+  }
+
+  /** npm 저장소에는 하루에 한 번만 묻는다. 묻지 못한 것은 전에 받은 답을 쓴다. */
+  private async latestNpm(ids: string[], checkNow: boolean): Promise<Record<string, string>> {
+    const saved = await readConfig(this.updatesFile).catch((): JsonObject => ({}))
+    const known = isObject(saved['npm']) ? (saved['npm'] as Record<string, string>) : {}
+    const age = Date.now() - Date.parse(String(saved['at']))
+    const fresh = !checkNow && age >= 0 && age < DAY
+    const wanted = ids.filter((id) => !fresh || !Object.hasOwn(known, id))
+    if (wanted.length === 0 || !this.isOnline()) return known
+    const answers = await Promise.all(wanted.map(async (id) => [id, await this.programs.latest(id).catch(() => undefined)] as const))
+    const npm = { ...known, ...(Object.fromEntries(answers.filter(([, version]) => version)) as Record<string, string>) }
+    await atomicWrite(this.updatesFile, JSON.stringify({ at: fresh ? saved['at'] : new Date().toISOString(), npm }, null, 2) + '\n').catch(() => undefined)
+    return npm
+  }
+
   setNeed(itemId: string, name: string, needed: boolean): Promise<void> {
     return this.needs.set(itemId, needed ? mainName(checkCommand(name)) : name, needed)
   }
 
-  /** 사용자가 확인한 패키지(`shown`)를 설치하거나 지우고, 명령어가 생겼는지 본다. 돌려주는 글은 더 알려 줄 것 */
+  /** 사용자가 확인한 패키지(`shown`)를 설치하거나 지우거나 업데이트하고, 명령어가 생겼는지 본다. 돌려주는 글은 더 알려 줄 것 */
   async change(command: string, action: CliAction, shown: Package): Promise<string> {
     if (this.changing) throw new Error('다른 프로그램을 설치하거나 삭제하는 중입니다. 끝난 뒤에 다시 누르세요.')
     this.changing = true
     try {
-      // 지울 것은 어떻게 설치했는지 알아야 하지만, 설치할 때는 명령어가 없는 것만 보면 된다.
-      const { packages } = action === 'remove' ? (this.listed ?? (await this.readPackages())) : { packages: [] }
+      // 이미 있는 것을 바꾸려면 어떻게 설치했는지 알아야 하지만, 설치할 때는 명령어가 없는 것만 보면 된다.
+      const { packages } = action !== 'install' ? (this.listed ?? (await this.readPackages())) : { packages: [] }
       const extra = (await this.added())[command]
       const now = await this.look(command, packages, extra)
       if (action === 'install' && now.installed) throw new Error(`${command}은(는) 이미 설치되어 있습니다. 목록을 새로 고치세요.`)
-      if (action === 'remove' && command === 'claude') throw new Error('AI Garage가 설정을 바꿀 때 쓰는 프로그램이라 여기서 지우지 않습니다.')
-      if (!now.package || (action === 'remove' && !now.managed)) {
-        throw new Error(action === 'install' ? `${command}의 설치 방법을 모릅니다. 직접 추가에서 패키지 이름을 알려 주세요.` : 'winget이나 npm으로 설치한 것이 아니라서 앱에서 지울 수 없습니다.')
+      if (action !== 'install' && command === 'claude') {
+        throw new Error('AI Garage가 설정을 바꿀 때 쓰는 프로그램이라 여기서 바꾸지 않습니다. 업데이트는 Claude Code를 모두 닫고 터미널에서 claude update로 하세요.')
       }
+      if (!now.package || (action !== 'install' && !now.managed)) {
+        throw new Error(action === 'install' ? `${command}의 설치 방법을 모릅니다. 직접 추가에서 패키지 이름을 알려 주세요.` : 'winget이나 npm으로 설치한 것이 아니라서 앱에서 바꿀 수 없습니다.')
+      }
+      if (action === 'update' && !now.latest) throw new Error('새 버전이 없습니다. 목록을 새로 고치세요.')
       if (now.package.manager !== shown.manager || now.package.id !== shown.id) {
         throw new Error('확인한 뒤에 설치 방법이 바뀌었습니다. 목록을 새로 고치고 다시 누르세요.')
       }
@@ -83,6 +117,7 @@ export class Clis {
       await this.programs.refresh()
       const path = await this.programs.find(command)
       if (action === 'install') return path ? '' : 'PC를 다시 시작하면 명령어를 쓸 수 있습니다.'
+      if (action === 'update') return ''
       return path ? '다른 방법으로 설치한 것이 남아 있어 명령어는 계속 쓸 수 있습니다.' : ''
     } finally {
       this.changing = false
@@ -138,7 +173,8 @@ export class Clis {
       version: version ?? own?.version,
       path,
       package: own ? { manager: own.manager, id: own.id } : installed ? undefined : await this.installable(known?.packages ?? []),
-      managed: own !== undefined
+      managed: own !== undefined,
+      latest: own?.latest
     }
   }
 

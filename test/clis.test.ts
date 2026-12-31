@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { ClaudeModule } from '../src/main/claude'
 import { claudePaths } from '../src/main/claude/paths'
-import { parseWinget } from '../src/main/cli/managers'
+import { isNewer, parseWinget } from '../src/main/cli/managers'
 import { Garage } from '../src/main/garage'
 import { mentionedTools } from '../src/main/install/scan'
 import { Backups } from '../src/main/safety/backups'
@@ -32,10 +32,12 @@ it('어떤 언어의 winget 출력에서도 이름과 버전을 찾는다', () =
   const text = [
     '이름                장치 ID              버전           사용 가능', '------------',
     'Python 3.14.3 (64-bit)      Python.Python.3.14     3.14.3     3.14.11', 'Python Launcher     Python.Launcher     < 3.14.7    3.15.3',
-    '카카오톡    Kakao.KakaoTalk    26.11.0.5380', 'FFmpeg   Gyan.FFmpeg   9.0.2   9.1'
+    '카카오톡    Kakao.KakaoTalk    26.11.0.5380', 'FFmpeg   Gyan.FFmpeg   9.0.2   9.1',
+    'Zoom Workplace   Zoom.Zoom.EXE    7.2.5 (51704)    7.3.0 (55624)'
   ].join('\r\n')
-  expect(parseWinget(text).map((one) => `${one.id} ${one.version}`)).toEqual([
-    'Python.Python.3.14 3.14.3', 'Python.Launcher < 3.14.7', 'Kakao.KakaoTalk 26.11.0.5380', 'Gyan.FFmpeg 9.0.2'
+  expect(parseWinget(text).map((one) => `${one.id} ${one.version}${one.latest ? ` → ${one.latest}` : ''}`)).toEqual([
+    'Python.Python.3.14 3.14.3 → 3.14.11', 'Python.Launcher < 3.14.7 → 3.15.3', 'Kakao.KakaoTalk 26.11.0.5380', 'Gyan.FFmpeg 9.0.2 → 9.1',
+    'Zoom.Zoom.EXE 7.2.5 → 7.3.0'
   ])
 })
 
@@ -151,8 +153,8 @@ it('관리하지 않는 것과 claude는 지우지 않고, 동시에 둘을 바�
   const { garage, calls } = await setup({}, {
     commands: { winget: '1', npm: '1', git: '2.5.1', claude: '2.1.346' }, npm: { '@anthropic-ai/claude-code': '2.1.346' }, store
   })
-  await expect(garage.changeCli('git', 'remove', { manager: 'winget', id: 'Git.Git' })).rejects.toThrow('앱에서 지울 수 없습니다')
-  await expect(garage.changeCli('claude', 'remove', { manager: 'npm', id: '@anthropic-ai/claude-code' })).rejects.toThrow('지우지 않습니다')
+  await expect(garage.changeCli('git', 'remove', { manager: 'winget', id: 'Git.Git' })).rejects.toThrow('앱에서 바꿀 수 없습니다')
+  await expect(garage.changeCli('claude', 'remove', { manager: 'npm', id: '@anthropic-ai/claude-code' })).rejects.toThrow('바꾸지 않습니다')
   await expect(garage.changeCli('모름', 'install', FFMPEG)).rejects.toThrow('설치 방법을 모릅니다')
   expect(calls.filter((call) => /install/.test(call))).toEqual([])
   await expect(garage.changeCli('ffmpeg', 'install', VERCEL)).rejects.toThrow('설치 방법이 바뀌었습니다')
@@ -208,4 +210,48 @@ it('패키지 목록은 겹쳐 묻지 않고, 바뀌었을 때만 다시 읽는�
   await garage.listClis()
   await garage.changeCli('ffmpeg', 'remove', FFMPEG)
   expect(reads()).toBe(2)
+})
+
+const old = () => ({
+  commands: { winget: '1', npm: '1', ffmpeg: '9.0.2', vercel: '65.9.0', claude: '2.1.1' }, winget: { 'Gyan.FFmpeg': '9.0.2' },
+  npm: { vercel: '65.9.0', '@anthropic-ai/claude-code': '2.1.1' },
+  store: { 'Gyan.FFmpeg': { command: 'ffmpeg', version: '9.1' }, vercel: { command: 'vercel', version: '66.0.0' }, '@anthropic-ai/claude-code': { command: 'claude', version: '2.2.0' } }
+})
+
+it('새 버전을 알리고, 확인한 것만 업데이트한다. claude는 안내만 한다', async () => {
+  const { garage, calls } = await setup({}, old())
+  const latest = async () => Object.fromEntries((await garage.listClis()).clis.filter((cli) => cli.installed).map((cli) => [cli.command, cli.latest]))
+  expect(await latest()).toEqual({ claude: '2.2.0', ffmpeg: '9.1', vercel: '66.0.0' })
+  await garage.changeCli('ffmpeg', 'update', FFMPEG)
+  await garage.changeCli('vercel', 'update', VERCEL)
+  expect(calls).toEqual(expect.arrayContaining([
+    'winget upgrade --id Gyan.FFmpeg --exact --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity', 'npm install --global vercel@latest'
+  ]))
+  // 하루가 지나지 않아 npm에 다시 묻지 않아도, 방금 업데이트한 것은 새 버전이 있다고 하지 않는다.
+  expect(await latest()).toEqual({ claude: '2.2.0', ffmpeg: undefined, vercel: undefined })
+  await expect(garage.changeCli('ffmpeg', 'update', FFMPEG)).rejects.toThrow('새 버전이 없습니다')
+  await expect(garage.changeCli('claude', 'update', { manager: 'npm', id: '@anthropic-ai/claude-code' })).rejects.toThrow('claude update')
+  expect((await garage.listHistory()).map((entry) => entry.action)).toEqual(['update', 'update'])
+})
+
+it('npm에는 하루에 한 번만 묻고, 묻지 못하면 전에 받은 답을 쓴다', async () => {
+  const { garage, open, calls, control, pc } = await setup({}, old())
+  const asked = () => calls.filter((call) => call === 'latest vercel').length
+  const vercel = async (of: Garage, checkNow = false) => (await of.listClis(false, checkNow)).clis.find((cli) => cli.command === 'vercel')?.latest
+  pc.npm['내-비공개-패키지'] = '1.0.0'
+  await vercel(garage)
+  expect(calls.filter((call) => call.startsWith('latest')).sort()).toEqual(['latest @anthropic-ai/claude-code', 'latest vercel'])
+  const again = await open()
+  expect(await vercel(again)).toBe('66.0.0')
+  expect(asked()).toBe(1)
+  control.fail = true
+  expect(await vercel(again, true)).toBe('66.0.0')
+  expect(asked()).toBe(2)
+})
+
+it('버전은 숫자로 비교한다', () => {
+  expect(isNewer('2.10.0', '2.9.9')).toBe(true)
+  expect(isNewer('2.9.9', '2.10.0')).toBe(false)
+  expect(isNewer('1.2', '1.2.0')).toBe(false)
+  expect(isNewer('2.0.0', '2.0.0-beta.1')).toBe(false)
 })
