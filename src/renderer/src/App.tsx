@@ -7,6 +7,7 @@ import type { UpdateReport } from '../../shared/updates'
 import { CliScreen } from './CliScreen'
 import { Confirm } from './Confirm'
 import { ExploreScreen } from './ExploreScreen'
+import { DiscLens, GlassMark } from './Glass'
 import { HistoryScreen } from './HistoryScreen'
 import { InstalledScreen } from './InstalledScreen'
 import { PresetScreen } from './PresetScreen'
@@ -220,6 +221,7 @@ export function App() {
   const menu = (name: Screen, label: string, extra?: { child?: boolean; count?: number | string }) => (
     <button
       className={extra?.child ? 'child' : undefined}
+      data-kind={extra?.child ? name : undefined}
       aria-current={screen === name ? 'page' : undefined}
       onClick={() => {
         setScreen(name)
@@ -234,8 +236,12 @@ export function App() {
 
   return (
     <div className="app">
+      <DiscLens />
       <nav aria-label="메뉴">
-        <h1>AI Garage</h1>
+        <h1 className={loading ? 'reading' : undefined}>
+          AI Garage
+          <span className="glass disc" aria-hidden="true" />
+        </h1>
         {menu('all', '설치됨', { count: count('all') })}
         {(['skill', 'plugin', 'mcp'] as const).map((kind) => (
           <span key={kind} className="contents">
@@ -248,6 +254,7 @@ export function App() {
         {menu('presets', '프리셋')}
         {menu('history', '기록')}
         {menu('settings', '설정')}
+        <GlassMark at={screen} />
       </nav>
       {screen === 'history' ? (
         <HistoryScreen undo={undo} attempt={attempt} refreshItems={refreshView} />

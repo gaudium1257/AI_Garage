@@ -50,12 +50,12 @@ const ask = (method, params) =>
     socket.addEventListener('message', listen)
     socket.send(JSON.stringify({ id, method, params }))
   })
-const read = async (expression) => (await ask('Runtime.evaluate', { expression, returnByValue: true })).result.value
+const read = async (expression) => (await ask('Runtime.evaluate', { expression, returnByValue: true })).result.value ?? ''
 
 // 안내보다 먼저 다른 글이 잠깐이라도 보이면 안 되므로, 나올 때까지 본 글을 모두 확인한다.
 const guide = "[...document.querySelectorAll('button')].some((one) => one.innerText === 'Claude Code 설치')"
 await until('Claude Code 설치 안내', async () => {
-  if ((await read('document.body.innerText')).includes('읽지 못했습니다')) throw new Error('안내 대신 오류가 보임')
+  if ((await read("document.body?.innerText ?? ''")).includes('읽지 못했습니다')) throw new Error('안내 대신 오류가 보임')
   return read(guide)
 })
 const { data: picture } = await ask('Page.captureScreenshot', { format: 'png' })

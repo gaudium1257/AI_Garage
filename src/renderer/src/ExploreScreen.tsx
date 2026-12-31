@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { GlassMark } from './Glass'
 import type { Found, McpHit, McpPreview, PluginHit, SkillHit } from '../../shared/explore'
 import type { Inspection } from '../../shared/install'
 import type { ItemKind } from '../../shared/items'
@@ -70,6 +71,7 @@ export function ExploreScreen({ attempt, refreshItems, installed }: Props) {
               {TABS[name]}
             </button>
           ))}
+          <GlassMark at={tab} />
         </div>
         <div hidden={tab !== 'skill'}>
           <SkillSearch attempt={attempt} installed={installed} opening={opening} inspect={inspect} />

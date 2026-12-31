@@ -90,7 +90,7 @@ export function InstalledScreen(props: Props) {
           <input
             ref={search}
             type="search"
-            placeholder="이름이나 설명으로 검색"
+            placeholder="이름, 설명 검색"
             aria-label="검색"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -270,7 +270,7 @@ interface RowProps {
 
 function Row({ item, selected, busy, summary, badges, select, toggle, picker, children }: RowProps) {
   return (
-    <div className={`row${item.enabled ? '' : ' off'}${selected ? ' selected' : ''}`}>
+    <div className={`row${item.enabled ? '' : ' off'}${selected ? ' selected' : ''}`} data-kind={item.kind}>
       <button className="pick" aria-pressed={selected} onClick={() => select(item.id)}>
         <b>{item.name}</b>
         {badges?.map((badge) => <em key={badge}>{badge}</em>)}
@@ -318,7 +318,7 @@ function Detail({ item, items, status, summary, setSummaries, needs, setNeeds, c
     <>
       <div>
         <h2>{item.name}</h2>
-        <p className="dim">
+        <p className="dim kind" data-kind={item.kind}>
           {KIND_NAMES[item.kind]}, {project && `${project.name}에서 `}
           {stateName(item.enabled)}
         </p>
