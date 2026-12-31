@@ -48,9 +48,9 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
       return garage.setNature(text(itemId), known)
     },
     remove: (itemId, withData) => garage.remove(text(itemId), flag(withData)),
-    listClis: (quick) => garage.listClis(flag(quick)),
+    listClis: (quick, checkNow) => garage.listClis(flag(quick), flag(checkNow)),
     changeCli: async (command, action, shown) => {
-      if (action !== 'install' && action !== 'remove') throw new Error('잘못된 요청입니다.')
+      if (action !== 'install' && action !== 'remove' && action !== 'update') throw new Error('잘못된 요청입니다.')
       return garage.changeCli(text(command), action, packageOf(shown))
     },
     addCli: async (command, target) => {

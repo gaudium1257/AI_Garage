@@ -7,13 +7,15 @@ export interface InstalledPackage {
   manager: Manager
   id: string
   version: string
+  /** 새 버전이 있으면 그 버전 */
+  latest?: string
 }
 
 /** `winget`의 출력은 Windows 언어마다 달라, 제목은 읽지 않고 패키지 이름과 버전의 모양으로 찾는다. */
 export function parseWinget(text: string): InstalledPackage[] {
   return text.split(/\r?\n/).flatMap((line) => {
-    const found = /\s([\w+-]+(?:\.[\w+-]+)+)\s+((?:[<>] )?\d\S*)(?:\s|$)/.exec(line)
-    return found ? [{ manager: 'winget' as const, id: found[1]!, version: found[2]! }] : []
+    const found = /\s([\w+-]+(?:\.[\w+-]+)+)\s+((?:[<>] )?\d\S*)(?: \([^)]*\))?(?:\s+(\d\S*))?(?:\s|$)/.exec(line)
+    return found ? [{ manager: 'winget' as const, id: found[1]!, version: found[2]!, latest: found[3] }] : []
   })
 }
 
@@ -22,6 +24,19 @@ export function parseNpm(text: string): InstalledPackage[] {
   const all = isObject(data) && isObject(data['dependencies']) ? data['dependencies'] : {}
   return Object.entries(all).flatMap(([id, one]) =>
     isObject(one) && typeof one['version'] === 'string' ? [{ manager: 'npm' as const, id, version: one['version'] }] : []
+  )
+}
+
+/** npm으로 설치한 것 가운데 새 버전이 나온 것. 인터넷에 묻는다. */
+export async function outdatedNpm(programs: Programs): Promise<Record<string, string>> {
+  const path = await programs.find('npm')
+  if (!path) return {}
+  // 새 버전이 있으면 1로 끝난다.
+  const { stdout } = await programs.run(path, ['outdated', '--global', '--json'], 2)
+  const data: unknown = JSON.parse(stdout.trim() || '{}')
+  if (!isObject(data) || isObject(data['error'])) throw new Error('npm에서 새 버전을 확인하지 못했습니다.')
+  return Object.fromEntries(
+    Object.entries(data).flatMap(([id, one]) => (isObject(one) && typeof one['latest'] === 'string' && one['latest'] !== one['current'] ? [[id, one['latest']]] : []))
   )
 }
 
@@ -78,7 +93,7 @@ export async function change(programs: Programs, action: CliAction, target: Pack
   const result = await programs.run(await pathOf(programs, target.manager), argumentsOf(action, target), 30)
   if (result.code === 0) return
   const reason = reasonOf(target.manager, result)
-  throw new Error(`${target.manager}이 ${action === 'install' ? '설치하지' : '삭제하지'} 못했습니다.${reason && ` ${target.manager}의 답: ${reason}`}`)
+  throw new Error(`${target.manager}이 ${{ install: '설치하지', remove: '삭제하지', update: '업데이트하지' }[action]} 못했습니다.${reason && ` ${target.manager}의 답: ${reason}`}`)
 }
 
 function reasonOf(manager: Manager, { stdout, stderr }: CliResult): string {
