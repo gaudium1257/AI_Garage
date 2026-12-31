@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { NATURES } from '../shared/summary'
 import type { Package } from '../shared/clis'
-import type { GarageApi, Reply } from '../shared/api'
+import type { GarageApi, Page, Reply } from '../shared/api'
 import type { Garage } from './garage'
 import { isObject } from './safety/config-file'
 
@@ -98,7 +98,10 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
       if (!source?.startsWith('https://')) throw new Error('열 수 있는 출처 주소가 없습니다.')
       await shell.openExternal(source)
     },
-    openConnectorPage: () => shell.openExternal('https://claude.ai/customize/connectors')
+    openPage: async (page) => {
+      if (typeof page !== 'string' || !Object.hasOwn(PAGES, page)) throw new Error('잘못된 요청입니다.')
+      await shell.openExternal(PAGES[page as Page])
+    }
   }
   for (const [name, handler] of Object.entries(handlers)) {
     ipcMain.handle(name, async (_event, ...args: unknown[]): Promise<Reply> => {
@@ -119,6 +122,12 @@ async function open(folder: string): Promise<void> {
 function text(value: unknown): string {
   if (typeof value !== 'string') throw new Error('잘못된 요청입니다.')
   return value
+}
+
+const PAGES: Record<Page, string> = {
+  connectors: 'https://claude.ai/customize/connectors',
+  guide: 'https://github.com/gaudium1257/AI_Garage/blob/main/docs/%EC%82%AC%EC%9A%A9%EC%84%A4%EB%AA%85%EC%84%9C.md',
+  report: 'https://github.com/gaudium1257/AI_Garage/issues/new/choose'
 }
 
 function packageOf(value: unknown): Package {

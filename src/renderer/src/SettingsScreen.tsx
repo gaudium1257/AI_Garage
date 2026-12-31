@@ -81,9 +81,23 @@ export function SettingsScreen({ attempt, updates, setUpdates, summaries, setSum
             <b>커넥터</b>
             <span className="dim block">claude.ai 계정에서 관리합니다. 브라우저로 관리 페이지를 엽니다.</span>
           </span>
-          <button className="act" onClick={() => attempt(() => window.garage.openConnectorPage())}>
+          <button className="act" onClick={() => attempt(() => window.garage.openPage('connectors'))}>
             관리 페이지 열기
           </button>
+        </li>
+        <li>
+          <span>
+            <b>도움말</b>
+            <span className="dim block">브라우저로 엽니다. 신고할 때 API 키나 개인 정보가 들어가지 않게 확인하세요.</span>
+          </span>
+          <span className="buttons">
+            <button className="act" onClick={() => attempt(() => window.garage.openPage('guide'))}>
+              사용 설명서
+            </button>
+            <button className="act" onClick={() => attempt(() => window.garage.openPage('report'))}>
+              문제 신고
+            </button>
+          </span>
         </li>
         <li>
           <span>
