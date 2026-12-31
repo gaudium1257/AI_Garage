@@ -25,6 +25,18 @@ export interface CatalogPlugin {
   marketplace?: { root: string; source: unknown }
 }
 
+/** 마켓플레이스에서 찾은, 아직 설치하지 않았을 수도 있는 플러그인 */
+export interface AvailablePlugin {
+  id: string
+  name: string
+  marketplace: string
+  description: string
+  installs?: number
+  entry: JsonObject
+  /** 이름만으로 설치할 수 있으면, 목록이 있는 폴더와 그 출처 */
+  local?: { root: string; source: unknown }
+}
+
 /** AI 도구마다 하나씩 만드는 모듈의 공통 틀. 화면과 백업은 이 틀만 안다. */
 export interface ToolModule {
   /** 이 모듈이 바꾸는 설정 파일. 파일 전체 되돌리기의 대상이다. */
@@ -61,6 +73,9 @@ export interface ToolModule {
   eraseMcp(trashId: string): Promise<boolean>
   /** 허락이 필요한 명령이 있으면 설치하지 않고 돌려준다. */
   installPlugin(source: string, marketplace: string, name: string, approval?: string): Promise<PendingCommand | null>
+  availablePlugins(): Promise<AvailablePlugin[]>
+  /** 등록된 마켓플레이스의 플러그인을 설치한다. `entry`는 미리 본 내용이다. */
+  installAvailable(marketplace: string, name: string, entry: JsonObject, approval?: string): Promise<PendingCommand | null>
 }
 
 /** 도구가 예상과 다르게 동작했다는 뜻. 이 오류가 나면 앱은 더 쓰지 않고 읽기만 한다. */

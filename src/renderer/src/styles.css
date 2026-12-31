@@ -496,3 +496,34 @@ select {
   margin-top: 14px;
 }
 .preset-form { margin: 16px 0 12px; }
+
+[hidden] {
+  display: none !important;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 14px;
+}
+.tabs button {
+  border: 0;
+  background: none;
+  border-radius: 6px;
+  padding: 6px 14px;
+}
+.tabs button[aria-pressed='true'] {
+  background: var(--selected);
+  font-weight: 600;
+}
+.found {
+  margin-top: 14px;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  font-size: 13px;
+}
+.act.back {
+  margin: 6px 0 14px;
+}

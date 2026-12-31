@@ -17,8 +17,13 @@ export interface InstallChoice {
 /** 주소의 내용을 임시 폴더에 받아 본 결과. 아직 아무것도 설치하지 않았다. */
 export interface Inspection {
   token: string
-  repo: RepoInfo
+  /** 깃허브에서 정보를 받지 못했으면 없다. */
+  repo?: RepoInfo
   choices: InstallChoice[]
+  /** 바로 살펴볼 항목의 `key` */
+  pick?: string
+  /** 찾던 것과 다를 때 알려 줄 말 */
+  note?: string
 }
 
 export interface Risk {

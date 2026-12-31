@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { cp, lstat, mkdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { errorCode } from '../safety/atomic-write'
 import { readTextOrNull, type Backups } from '../safety/backups'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
 import { UnexpectedToolResult, type PendingCommand } from '../tool-module'
 import { failureOf, pendingCommand, type RunClaude } from './cli'
 import type { ClaudePaths } from './paths'
-import { readInstalled } from './plugins'
+import { marketplaceEntry, readInstalled } from './plugins'
 
 export function checkSkillName(name: string): void {
   const reserved = /^(synced|con|prn|aux|nul|com\d|lpt\d)$/i
@@ -54,8 +55,7 @@ export async function installPlugin(
   if (registered !== undefined && !sameSource(registered, source)) {
     throw new Error(`이름이 같은 다른 마켓플레이스(${marketplace})가 이미 등록되어 있어 설치하지 않았습니다.`)
   }
-  const text = await readTextOrNull(paths.settings)
-  if (text !== null) await backups.save(paths.settings, text)
+  await backUp(paths, backups)
 
   if (registered === undefined) {
     const added = await run(['plugin', 'marketplace', 'add', source, '--json'])
@@ -66,19 +66,51 @@ export async function installPlugin(
     if (updated.code !== 0) throw new Error('Claude Code가 마켓플레이스 정보를 새로 받지 못했습니다.')
   }
 
-  const id = `${name}@${marketplace}`
+  const { pending, failure } = await installById(run, `${name}@${marketplace}`, approval)
+  if (!pending && !failure) return null
+  // 설치하지 않았으면 이번에 등록한 마켓플레이스도 남기지 않는다. 허락을 받으면 다시 등록한다.
+  if (registered === undefined) await run(['plugin', 'marketplace', 'remove', marketplace, '--json'])
+  if (pending) return pending
+  throw failure
+}
+
+/** 이미 등록된 마켓플레이스의 플러그인을 설치한다. 미리 본 뒤에 목록이 바뀌었으면 멈춘다. */
+export async function installAvailable(
+  paths: ClaudePaths,
+  backups: Backups,
+  run: RunClaude,
+  marketplace: string,
+  name: string,
+  entry: JsonObject,
+  approval?: string
+): Promise<PendingCommand | null> {
+  await readConfig(paths.settings)
+  const registered = (await readConfig(paths.marketplaces))[marketplace]
+  if (!isObject(registered) || !isDeepStrictEqual(await marketplaceEntry(registered, name), entry)) {
+    throw new Error('살펴본 뒤에 마켓플레이스 정보가 바뀌었습니다. 다시 검색해서 내용을 확인하세요.')
+  }
+  await backUp(paths, backups)
+  const { pending, failure } = await installById(run, `${name}@${marketplace}`, approval)
+  if (failure) throw failure
+  return pending ?? null
+}
+
+async function backUp(paths: ClaudePaths, backups: Backups): Promise<void> {
+  const text = await readTextOrNull(paths.settings)
+  if (text !== null) await backups.save(paths.settings, text)
+}
+
+/** 설치했으면 빈 값 */
+async function installById(run: RunClaude, id: string, approval?: string): Promise<{ pending?: PendingCommand; failure?: Error }> {
   const result = await run([
     'plugin', 'install', id, '--scope', 'user', '--json', ...(approval ? ['--accept-command', approval] : [])
   ])
   if (result.code === 0) {
-    if ((await readInstalled(run)).some((plugin) => plugin.id === id && plugin.scope === 'user')) return null
+    if ((await readInstalled(run)).some((plugin) => plugin.id === id && plugin.scope === 'user')) return {}
     throw new UnexpectedToolResult('Claude Code가 설치했다고 답했지만 플러그인이 목록에 없습니다.')
   }
-  // 설치하지 않았으면 이번에 등록한 마켓플레이스도 남기지 않는다. 허락을 받으면 다시 등록한다.
-  if (registered === undefined) await run(['plugin', 'marketplace', 'remove', marketplace, '--json'])
   const pending = pendingCommand(result)
-  if (pending) return pending
-  throw new Error(failureOf(result, '플러그인을 설치하지 못했습니다.'))
+  return pending ? { pending } : { failure: new Error(failureOf(result, '플러그인을 설치하지 못했습니다.')) }
 }
 
 function sameSource(registered: unknown, source: string): boolean {

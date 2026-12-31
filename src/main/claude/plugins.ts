@@ -221,10 +221,14 @@ function lockOf(plugin: Installed, marketplace: string): Lock | undefined {
 export async function marketplaceEntry(marketplace: JsonObject, name: string): Promise<JsonObject> {
   const location = marketplace['installLocation']
   if (typeof location !== 'string') return {}
-  const file = join(location, '.claude-plugin', 'marketplace.json')
-  const catalog = await readConfig(file).catch((): JsonObject => ({}))
+  return (await catalogEntries(location)).find((plugin) => plugin['name'] === name) ?? {}
+}
+
+/** 마켓플레이스 폴더의 목록 파일에 적힌 플러그인들 */
+export async function catalogEntries(root: string): Promise<JsonObject[]> {
+  const catalog = await readConfig(join(root, '.claude-plugin', 'marketplace.json')).catch((): JsonObject => ({}))
   const plugins: unknown[] = Array.isArray(catalog['plugins']) ? catalog['plugins'] : []
-  return plugins.filter(isObject).find((plugin) => plugin['name'] === name) ?? {}
+  return plugins.filter(isObject)
 }
 
 function sourceOf(entry: JsonObject, marketplace: JsonObject, manifest: JsonObject): string | undefined {
