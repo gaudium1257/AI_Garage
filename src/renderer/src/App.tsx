@@ -200,7 +200,7 @@ export function App() {
       {screen === 'history' ? (
         <HistoryScreen undo={undo} attempt={attempt} refreshItems={refreshView} />
       ) : screen === 'explore' ? (
-        <ExploreScreen attempt={attempt} refreshItems={refreshAll} installed={new Set(inventory?.items.map((item) => item.id))} />
+        <ExploreScreen attempt={attempt} refreshItems={refreshAll} installed={new Set(inventory?.items.flatMap((item) => [item.id, item.source ?? '']).map((text) => text.toLowerCase()))} />
       ) : screen === 'presets' ? (
         <PresetScreen attempt={attempt} refreshItems={refreshView} />
       ) : screen === 'settings' ? (

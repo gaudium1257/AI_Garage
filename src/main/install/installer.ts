@@ -7,7 +7,8 @@ import { skillsOf } from '../claude/plugins'
 import { findOnPath } from '../on-path'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
 import type { AvailablePlugin, ToolModule } from '../tool-module'
-import { parseAddress, type GitHub, type RepoAddress } from './github'
+import type { GitHub, RepoAddress } from './github'
+import type { Pasted } from './pasted'
 import { pluginContent, remoteSource } from './plugin-content'
 import { fingerprint, type SkillRecords } from './records'
 import { filesIn, findSkills, mentionedTools, risksOf, sizeOf, type FoundSkill } from './scan'
@@ -42,8 +43,8 @@ export class Installer {
     private readonly temporary: string
   ) {}
 
-  async inspect(input: string): Promise<Inspection> {
-    const address = parseAddress(input)
+  /** 이름을 함께 넘기면 그것을 바로 살펴보게 한다. */
+  async inspect(address: RepoAddress, wanted: Pick<Pasted, 'skill' | 'plugin'> = {}): Promise<Inspection> {
     const [repo, sha] = await Promise.all([this.github.info(address), this.github.commit(address)])
     await mkdir(this.temporary, { recursive: true })
     const folder = await mkdtemp(join(this.temporary, 'repo-'))
@@ -54,13 +55,13 @@ export class Installer {
         token: randomUUID(), folder, root, from: { address, repo, sha }, skippedLinks,
         choices: [], skills: new Map(), plugins: new Map()
       }
-      // 폴더 주소를 넣었으면 그 폴더의 스킬을 원하는 것이다.
-      if (address.path || !(await addPlugins(session))) await addSkills(session, address, repo)
+      // 폴더 주소나 스킬 이름을 넣었으면 플러그인이 아니라 스킬을 원하는 것이다.
+      if (address.path || wanted.skill || !(await addPlugins(session))) await addSkills(session, address, repo)
       if (session.choices.length === 0) {
         throw new Error('이 주소에는 설치할 수 있는 스킬(SKILL.md)이나 플러그인 목록이 없습니다.')
       }
       await this.replace(session)
-      return { token: session.token, repo, choices: session.choices, pick: session.choices.length === 1 ? session.choices[0]!.key : undefined }
+      return { token: session.token, repo, choices: session.choices, ...pickOf(session.choices, wanted) }
     } catch (error) {
       await rm(folder, { recursive: true, force: true })
       throw error
@@ -72,11 +73,7 @@ export class Installer {
     const place = remoteSource(plugin.entry) ?? (plugin.local && remoteSource({ source: plugin.local.source }))
     if (!plugin.local) {
       if (!place) throw new Error('이 플러그인은 앱에서 설치할 수 없습니다. Claude Code의 /plugin에서 찾아보세요.')
-      const found = await this.inspect(`${place.owner}/${place.repo}`)
-      const same = found.choices.find((choice) => choice.kind === 'plugin' && choice.name === plugin.name)
-      if (same) return { ...found, pick: same.key }
-      const what = found.choices.some((choice) => choice.kind === 'plugin') ? '아래에서 설치할 것을 고르세요.' : '플러그인 목록이 없는 저장소라 스킬만 설치할 수 있습니다.'
-      return { ...found, note: `저장소에 이름이 ${plugin.name}인 플러그인이 없습니다. ${what}` }
+      return this.inspect({ owner: place.owner, repo: place.repo }, { plugin: plugin.name })
     }
     await mkdir(this.temporary, { recursive: true })
     const key = `plugin:${plugin.id}`
@@ -209,6 +206,20 @@ async function addSkills(session: Session, address: RepoAddress, repo: RepoInfo)
     session.choices.push({ key, kind: 'skill', name: skill.name, description: skill.description })
     session.skills.set(key, { ...skill, path })
   }
+}
+
+/** 찾던 이름이 있으면 그것을, 없으면 하나뿐인 것을 고른다. */
+function pickOf(choices: InstallChoice[], { skill, plugin }: Pick<Pasted, 'skill' | 'plugin'>): Pick<Inspection, 'pick' | 'note'> {
+  const [kind, name] = skill ? (['skill', skill] as const) : (['plugin', plugin] as const)
+  if (name) {
+    const same = choices.find((choice) => choice.kind === kind && choice.name.toLowerCase() === name.toLowerCase())
+    if (same) return { pick: same.key }
+    const what = kind === 'skill' || choices.some((choice) => choice.kind === kind)
+      ? '아래에서 설치할 것을 고르세요.'
+      : '플러그인 목록이 없는 저장소라 스킬만 설치할 수 있습니다.'
+    return { note: `저장소에 이름이 ${name}인 ${kind === 'skill' ? '스킬' : '플러그인'}이 없습니다. ${what}` }
+  }
+  return { pick: choices.length === 1 ? choices[0]!.key : undefined }
 }
 
 function choiceOf(session: Session, key: string): InstallChoice {

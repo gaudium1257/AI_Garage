@@ -5,6 +5,7 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream } from 'node:stream/web'
 import { extract } from 'tar'
+import type { Found, SkillHit } from '../../shared/explore'
 import type { RepoInfo } from '../../shared/install'
 import { isObject, type JsonObject } from '../safety/config-file'
 
@@ -47,6 +48,19 @@ function decode(part: string): string {
   }
 }
 
+function infoOf(data: JsonObject, owner = '', repo = ''): RepoInfo {
+  const license = isObject(data['license']) ? data['license']['spdx_id'] : undefined
+  const [realOwner = '', realRepo = ''] = String(data['full_name'] ?? '').split('/')
+  const names = { owner: realOwner || owner, repo: realRepo || repo }
+  return {
+    ...names,
+    url: `https://github.com/${names.owner}/${names.repo}`,
+    stars: Number(data['stargazers_count'] ?? 0),
+    updatedAt: String(data['pushed_at'] ?? ''),
+    license: typeof license === 'string' && license !== 'NOASSERTION' ? license : undefined
+  }
+}
+
 class NotFoundError extends Error {}
 
 export class GitHub {
@@ -55,17 +69,23 @@ export class GitHub {
   async info({ owner, repo }: RepoAddress): Promise<RepoInfo> {
     const data: unknown = await (await this.request(`https://api.github.com/repos/${owner}/${repo}`)).json()
     if (!isObject(data)) throw new Error('깃허브의 답이 예상과 다릅니다.')
-    const license = isObject(data['license']) ? (data['license'] as JsonObject)['spdx_id'] : undefined
     // 이름이 바뀐 저장소는 새 이름으로 답한다.
-    const [realOwner = owner, realRepo = repo] = String(data['full_name'] ?? '').split('/')
-    return {
-      owner: realOwner || owner,
-      repo: realRepo,
-      url: `https://github.com/${realOwner || owner}/${realRepo}`,
-      stars: Number(data['stargazers_count'] ?? 0),
-      updatedAt: String(data['pushed_at'] ?? ''),
-      license: typeof license === 'string' && license !== 'NOASSERTION' ? license : undefined
-    }
+    return infoOf(data, owner, repo)
+  }
+
+  /** 저장소를 별이 많은 순서로 찾는다. 로그인하지 않으면 1분에 10번까지 된다. */
+  async search(query: string): Promise<Found<SkillHit>> {
+    const url = `https://api.github.com/search/repositories?${new URLSearchParams({ q: query, sort: 'stars', per_page: '30' })}`
+    const response = await this.request(url).catch((error: unknown) => {
+      throw error instanceof NotFoundError ? new Error('깃허브가 검색어를 이해하지 못했습니다. 짧은 단어로 다시 검색하세요.') : error
+    })
+    const data: unknown = await response.json()
+    if (!isObject(data) || !Array.isArray(data['items'])) throw new Error('깃허브의 답이 예상과 다릅니다.')
+    const hits = data['items'].filter(isObject).map((item) => ({
+      ...infoOf(item),
+      description: typeof item['description'] === 'string' ? item['description'] : ''
+    }))
+    return { hits, total: Number(data['total_count'] ?? hits.length) }
   }
 
   /** 미리 본 내용과 설치할 내용이 같도록 브랜치 대신 커밋 하나로 고정한다. */

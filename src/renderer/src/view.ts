@@ -113,6 +113,8 @@ export function formatTime(iso: string): string {
   return new Date(iso).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
 }
 
+export const formatDate = (iso: string): string => new Date(iso).toLocaleDateString('ko-KR', { dateStyle: 'medium' })
+
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes}바이트`
   const kb = bytes / 1024

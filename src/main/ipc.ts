@@ -13,6 +13,7 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
     setEnabled: (itemId, enabled) => garage.setEnabled(text(itemId), flag(enabled)),
     undo: (entryId) => garage.undo(text(entryId)),
     inspect: (address) => garage.inspect(text(address)),
+    searchSkills: (query) => garage.searchSkills(text(query)),
     searchPlugins: (query) => garage.searchPlugins(text(query)),
     inspectPlugin: (id) => garage.inspectPlugin(text(id)),
     previewInstall: (token, key) => garage.previewInstall(text(token), text(key)),

@@ -129,6 +129,8 @@ function Preview({ preview, installing, install, back }: PreviewProps) {
         </p>
       ))}
       <dl>
+        <dt>종류</dt>
+        <dd>{KIND_NAMES[choice.kind]}</dd>
         <dt>크기</dt>
         <dd>{preview.files > 0 ? `파일 ${preview.files}개, ${formatSize(preview.bytes)}` : '확인하지 못함'}</dd>
         <dt>없는 것 (추정)</dt>
