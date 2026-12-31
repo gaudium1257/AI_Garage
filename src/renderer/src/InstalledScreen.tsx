@@ -38,6 +38,8 @@ interface Props {
   attempt: Attempt
 }
 
+const MISSING = '빠진 것 있음'
+
 export function InstalledScreen(props: Props) {
   const { filter, inventory, loading, busy, toggle, remove, updates, refresh, refreshAll, attempt } = props
   const { summaries, setSummaries, setSummaryMode, projects, project, chooseScope, choose } = props
@@ -75,10 +77,11 @@ export function InstalledScreen(props: Props) {
   const conflict = habitConflict(items, summaries?.items ?? {})
   /** 플러그인은 안에 든 스킬에 필요한 것까지 본다. */
   const lacks = (item: Item, inside: Item[] = []) =>
-    [item, ...inside].some((one) => props.needs?.[one.id]?.some((need) => need.missing)) && '빠진 것 있음'
+    [item, ...inside].some((one) => props.needs?.[one.id]?.some((need) => need.missing)) && MISSING
   /** 없을 때만 있다. 없으면 이 앱으로 할 수 있는 일이 거의 없어 먼저 안내한다. */
   const noClaude = props.clis.find((cli) => cli.command === 'claude' && !cli.installed)
-  const current = items.find((item) => item.id === selected)
+  /** 다른 종류로 옮겨 목록에 없으면 상세도 비운다. 돌아오면 다시 보인다. */
+  const current = groups.flatMap((group) => group.rows.flatMap((row) => [row.item, ...row.inside])).find((item) => item.id === selected)
 
   const switchOpen = (id: string) =>
     setOpened((now) => (now.has(id) ? new Set([...now].filter((other) => other !== id)) : new Set(now).add(id)))
@@ -273,7 +276,7 @@ function Row({ item, selected, busy, summary, badges, select, toggle, picker, ch
     <div className={`row${item.enabled ? '' : ' off'}${selected ? ' selected' : ''}`} data-kind={item.kind}>
       <button className="pick" aria-pressed={selected} onClick={() => select(item.id)}>
         <b>{item.name}</b>
-        {badges?.map((badge) => <em key={badge}>{badge}</em>)}
+        {badges?.map((badge) => <em key={badge} className={badge === MISSING ? 'warn' : undefined}>{badge}</em>)}
         {(summary ?? item.description) && <span>{summary ?? item.description}</span>}
       </button>
       {children || <i />}
@@ -324,6 +327,7 @@ function Detail({ item, items, status, summary, setSummaries, needs, setNeeds, c
         </p>
       </div>
       {summary?.text && <p>{summary.text}</p>}
+      {item.description && <Original text={item.description} dim={Boolean(summary?.text)} />}
       {item.note && <p className="problem">{item.note}</p>}
       {item.lock && (
         <p>
@@ -440,8 +444,23 @@ function Detail({ item, items, status, summary, setSummaries, needs, setNeeds, c
           )}
         </Confirm>
       )}
-      {item.description && <p className="description">{item.description}</p>}
     </>
+  )
+}
+
+/** 원문이 길면 아래의 설정과 버튼을 밀어내지 않게 접어 둔다. */
+function Original({ text, dim }: { text: string; dim: boolean }) {
+  const [open, setOpen] = useState(false)
+  const long = text.length > 180 || text.split('\n').length > 5
+  return (
+    <div>
+      <p className={`description${long && !open ? ' folded' : ''}${dim ? ' dim' : ''}`}>{text}</p>
+      {long && (
+        <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? '접기' : '모두 보기'}
+        </button>
+      )}
+    </div>
   )
 }
 

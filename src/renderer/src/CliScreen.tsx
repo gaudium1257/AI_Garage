@@ -139,7 +139,7 @@ function Row({ cli, users, complete, changing, ask, drop }: RowProps) {
           </button>
         )}
         {cli.managed && cli.command !== 'claude' && (
-          <button className="act danger" disabled={changing !== null} aria-label={`${cli.command} 삭제`} onClick={() => ask(cli, 'remove')}>
+          <button className="act danger quiet" disabled={changing !== null} aria-label={`${cli.command} 삭제`} onClick={() => ask(cli, 'remove')}>
             {changing === cli.command ? '바꾸는 중' : '삭제'}
           </button>
         )}

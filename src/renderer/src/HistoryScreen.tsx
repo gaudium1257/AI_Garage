@@ -3,9 +3,12 @@ import type { BackupEntry, HistoryAction, HistoryEntry } from '../../shared/hist
 import type { TrashEntry } from '../../shared/trash'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
-import { KIND_NAMES, KIND_OBJECTS, folderName, formatTime } from './view'
+import { KIND_NAMES, KIND_OBJECTS, folderName, formatClock, formatDate, formatTime } from './view'
 
 const ACTIONS: Record<HistoryAction, string> = { enable: '켬', disable: '끔', install: '설치', remove: '삭제', update: '업데이트', restore: '복구', inherit: 'PC 설정 따름으로 바꿈', preset: '프리셋 불러옴' }
+
+/** 더한 것과 없앤 것은 색으로도 구별한다. */
+const DID: Partial<Record<HistoryAction, string>> = { install: 'gained', restore: 'gained', remove: 'lost' }
 
 interface Props {
   undo(entryId: string): Promise<void>
@@ -38,32 +41,39 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
       return { text: `${entry.name} ${KIND_OBJECTS[entry.kind]} 복구했습니다. 새 세션부터 적용됩니다.` }
     }).then(load)
 
+  const days = Object.entries(Object.groupBy(entries ?? [], (entry) => formatDate(entry.at))).map(([day, ofDay]) => [day, ofDay ?? []] as const)
+
   return (
     <main className="wide">
       <h2>기록</h2>
       {entries?.length === 0 && <p className="empty">아직 바꾼 것이 없습니다. 스위치를 누르면 여기에 기록됩니다.</p>}
-      <ul className="records">
-        {entries?.map((entry) => (
-          <li key={entry.id}>
-            <span>
-              <b>{entry.name}</b> {entry.kind === 'cli' ? 'CLI' : entry.kind !== 'preset' && KIND_NAMES[entry.kind]} {ACTIONS[entry.action]}
-              <span className="dim block">
-                {formatTime(entry.at)}
-                {entry.project && `, ${folderName(entry.project)} 프로젝트에서만`}
-              </span>
-            </span>
-            {entry.undoneAt ? (
-              <span className="dim">되돌림</span>
-            ) : !entry.undoable ? null : !entry.superseded ? (
-              <button className="act" onClick={() => void undo(entry.id).then(load)}>
-                되돌리기
-              </button>
-            ) : (
-              <span className="dim">나중에 또 바꿈</span>
-            )}
-          </li>
-        ))}
-      </ul>
+      {days.map(([day, ofDay]) => (
+        <section key={day}>
+          <h3>{day}</h3>
+          <ul className="records">
+            {ofDay.map((entry) => (
+              <li key={entry.id}>
+                <span>
+                  <b>{entry.name}</b> {entry.kind === 'cli' ? 'CLI' : entry.kind !== 'preset' && KIND_NAMES[entry.kind]} <span className={DID[entry.action]}>{ACTIONS[entry.action]}</span>
+                  <span className="dim block">
+                    {formatClock(entry.at)}
+                    {entry.project && `, ${folderName(entry.project)} 프로젝트에서만`}
+                  </span>
+                </span>
+                {entry.undoneAt ? (
+                  <span className="dim">되돌림</span>
+                ) : !entry.undoable ? null : !entry.superseded ? (
+                  <button className="act" onClick={() => void undo(entry.id).then(load)}>
+                    되돌리기
+                  </button>
+                ) : (
+                  <span className="dim">나중에 또 바꿈</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
 
       <h2>휴지통</h2>
       <p className="dim">삭제한 스킬과 MCP가 들어 있습니다. 직접 비우기 전에는 지워지지 않습니다.</p>

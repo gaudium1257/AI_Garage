@@ -26,8 +26,8 @@ export function Description({ item, attempt, short }: Props) {
       {summary && <span className="block" role="status">{summary}</span>}
       <span className={`block ${short ? 'clamp' : 'description'} ${summary ? 'dim' : ''}`}>{item.description}</span>
       {!summary && (
-        <button type="button" className="link" disabled={busy} aria-label={`${item.name} 한국어 요약`} onClick={() => void summarize()}>
-          {busy ? '요약하는 중' : '한국어 요약'}
+        <button type="button" className="link" disabled={busy} title="설명을 PC의 Claude Code로 보내 요약합니다." aria-label={`${item.name} 한국어 요약, 클로드 사용량이 듦`} onClick={() => void summarize()}>
+          {busy ? '요약하는 중' : '한국어 요약 (클로드 사용량이 듦)'}
         </button>
       )}
     </>
