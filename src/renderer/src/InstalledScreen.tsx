@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { Inventory, Item } from '../../shared/items'
+import { NATURES, type Summary, type SummaryReport } from '../../shared/summary'
 import type { UpdateReport, UpdateStatus } from '../../shared/updates'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
 import { UpdateSection } from './UpdateSection'
-import { KIND_NAMES, groupItems, stateName, type Filter } from './view'
+import { KIND_NAMES, groupItems, habitConflict, stateName, type Filter } from './view'
 
 interface Props {
   filter: Filter
@@ -14,12 +15,17 @@ interface Props {
   toggle(id: string, enabled: boolean): void
   remove(item: Item, withData: boolean): Promise<boolean>
   updates: UpdateReport
+  summaries: SummaryReport | null
+  setSummaries(report: SummaryReport): void
+  setSummaryMode(on: boolean): void
   refresh(): void
   refreshAll(): Promise<void>
   attempt: Attempt
 }
 
-export function InstalledScreen({ filter, inventory, loading, busy, toggle, remove, updates, refresh, refreshAll, attempt }: Props) {
+export function InstalledScreen(props: Props) {
+  const { filter, inventory, loading, busy, toggle, remove, updates, refresh, refreshAll, attempt } = props
+  const { summaries, setSummaries, setSummaryMode } = props
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
@@ -37,7 +43,8 @@ export function InstalledScreen({ filter, inventory, loading, busy, toggle, remo
   }, [])
 
   const items = inventory?.items ?? []
-  const groups = useMemo(() => groupItems(items, filter, query), [items, filter, query])
+  const groups = useMemo(() => groupItems(items, filter, query, summaries?.items), [items, filter, query, summaries])
+  const conflict = habitConflict(items, summaries?.items ?? {})
   const current = items.find((item) => item.id === selected)
 
   const switchOpen = (id: string) =>
@@ -65,6 +72,31 @@ export function InstalledScreen({ filter, inventory, loading, busy, toggle, remo
               {KIND_NAMES[problem.kind]} 목록을 읽지 못했습니다. {problem.message}
             </p>
           ))}
+          {summaries?.mode === 'ask' && summaries.waiting > 0 && (
+            <div className="problem">
+              <p>
+                스킬과 플러그인 {summaries.waiting}개의 설명을 한국어 한 줄로 요약할까요? 설명을 PC의 Claude Code로 보내며, 클로드 사용량이 듭니다.
+              </p>
+              <div className="buttons">
+                <button className="act main" onClick={() => setSummaryMode(true)}>
+                  시작
+                </button>
+                <button className="act" onClick={() => setSummaryMode(false)}>
+                  나중에
+                </button>
+              </div>
+            </div>
+          )}
+          {summaries?.mode === 'on' && summaries.waiting > 0 && (
+            <p className="dim" role="status">
+              요약하는 중입니다. 남은 것 {summaries.waiting}개.
+            </p>
+          )}
+          {conflict.length > 0 && (
+            <p className="problem">
+              습관 교정이 {conflict.length}개 켜져 있어 서로 충돌할 수 있습니다: {conflict.join(', ')}
+            </p>
+          )}
           {!inventory && loading && <p className="empty">설치된 것을 읽고 있습니다.</p>}
           {inventory && groups.length === 0 && (
             <p className="empty">
@@ -80,6 +112,7 @@ export function InstalledScreen({ filter, inventory, loading, busy, toggle, remo
                   <div key={item.id}>
                     <Row
                       item={item}
+                      summary={summaries?.items[item.id]?.text}
                       selected={item.id === selected}
                       busy={busy.has(item.id)}
                       badge={updates.statuses[item.id]?.state === 'available' ? '업데이트 있음' : undefined}
@@ -120,7 +153,21 @@ export function InstalledScreen({ filter, inventory, loading, busy, toggle, remo
         </div>
       </main>
       <aside aria-label="상세">
-        {current ? <Detail key={current.id} item={current} items={items} status={updates.statuses[current.id]} remove={remove} refreshAll={refreshAll} attempt={attempt} /> : <p className="dim">항목을 고르면 자세한 내용이 여기에 나옵니다.</p>}
+        {current ? (
+          <Detail
+            key={current.id}
+            item={current}
+            items={items}
+            status={updates.statuses[current.id]}
+            summary={summaries?.items[current.id]}
+            setSummaries={setSummaries}
+            remove={remove}
+            refreshAll={refreshAll}
+            attempt={attempt}
+          />
+        ) : (
+          <p className="dim">항목을 고르면 자세한 내용이 여기에 나옵니다.</p>
+        )}
       </aside>
     </>
   )
@@ -130,19 +177,20 @@ interface RowProps {
   item: Item
   selected: boolean
   busy: boolean
+  summary?: string
   badge?: string
   select(id: string): void
   toggle(id: string, enabled: boolean): void
   children?: React.ReactNode
 }
 
-function Row({ item, selected, busy, badge, select, toggle, children }: RowProps) {
+function Row({ item, selected, busy, summary, badge, select, toggle, children }: RowProps) {
   return (
     <div className={`row${item.enabled ? '' : ' off'}${selected ? ' selected' : ''}`}>
       <button className="pick" aria-pressed={selected} onClick={() => select(item.id)}>
         <b>{item.name}</b>
         {badge && <em>{badge}</em>}
-        {item.description && <span>{item.description}</span>}
+        {(summary ?? item.description) && <span>{summary ?? item.description}</span>}
       </button>
       {children || <i />}
       {item.lock ? (
@@ -165,13 +213,14 @@ function Row({ item, selected, busy, badge, select, toggle, children }: RowProps
   )
 }
 
-interface DetailProps extends Pick<Props, 'remove' | 'attempt' | 'refreshAll'> {
+interface DetailProps extends Pick<Props, 'remove' | 'attempt' | 'refreshAll' | 'setSummaries'> {
+  summary?: Summary
   status?: UpdateStatus
   item: Item
   items: Item[]
 }
 
-function Detail({ item, items, status, remove, refreshAll, attempt }: DetailProps) {
+function Detail({ item, items, status, summary, setSummaries, remove, refreshAll, attempt }: DetailProps) {
   const [asking, setAsking] = useState(false)
   const [withData, setWithData] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -185,6 +234,7 @@ function Detail({ item, items, status, remove, refreshAll, attempt }: DetailProp
           {KIND_NAMES[item.kind]}, {stateName(item.enabled)}
         </p>
       </div>
+      {summary?.text && <p>{summary.text}</p>}
       {item.note && <p className="problem">{item.note}</p>}
       {item.lock && (
         <p>
@@ -192,6 +242,28 @@ function Detail({ item, items, status, remove, refreshAll, attempt }: DetailProp
         </p>
       )}
       <dl>
+        {!item.partOf && item.kind !== 'mcp' && (
+          <>
+            <dt>
+              <label htmlFor="nature">성격</label>
+            </dt>
+            <dd>
+              <select
+                id="nature"
+                value={summary?.nature ?? ''}
+                onChange={(event) => {
+                  const nature = NATURES.find((one) => one === event.target.value)
+                  void attempt(async () => setSummaries(await window.garage.setNature(item.id, nature)))
+                }}
+              >
+                <option value="">{summary?.fixed ? '자동으로 정하기' : '정하지 않음'}</option>
+                {NATURES.map((nature) => (
+                  <option key={nature}>{nature}</option>
+                ))}
+              </select>
+            </dd>
+          </>
+        )}
         {!item.partOf && (
           <>
             <dt>출처</dt>

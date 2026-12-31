@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
 import type { InstallPreview, InstallResult, Inspection } from '../shared/install'
 import type { Inventory, Item } from '../shared/items'
+import type { Nature, SummaryReport } from '../shared/summary'
 import type { TrashEntry } from '../shared/trash'
 import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from '../shared/updates'
 import { History, publicEntry } from './history'
@@ -10,6 +11,7 @@ import { Installer } from './install/installer'
 import { SkillRecords } from './install/records'
 import { Updater } from './install/updater'
 import type { Backups } from './safety/backups'
+import { Summaries, promptFor } from './summaries'
 import { Trash } from './trash'
 import { UnexpectedToolResult, type ToolModule } from './tool-module'
 
@@ -20,6 +22,7 @@ export class Garage {
   private readonly trash: Trash
   private readonly installer: Installer
   private readonly updater: Updater
+  private readonly summaries: Summaries
   private queue: Promise<unknown> = Promise.resolve()
   private readOnlyReason: string | undefined
   private shown = new Map<string, Item>()
@@ -34,6 +37,7 @@ export class Garage {
     this.history = new History(join(dataFolder, 'history.json'))
     this.records = new SkillRecords(join(dataFolder, 'skills.json'))
     this.trash = new Trash(join(dataFolder, 'trash'))
+    this.summaries = new Summaries(join(dataFolder, 'summaries.json'))
     this.installer = new Installer(tool, github, this.records, join(dataFolder, 'temp', 'install'))
     this.updater = new Updater(
       tool, github, this.records, this.trash, join(dataFolder, 'updates.json'), join(dataFolder, 'temp', 'update')
@@ -152,6 +156,39 @@ export class Garage {
       }
       return result
     })
+  }
+
+  listSummaries(): Promise<SummaryReport> {
+    return this.inOrder(() => this.summaries.report(this.items))
+  }
+
+  setSummaryMode(on: boolean): Promise<SummaryReport> {
+    return this.inOrder(async () => {
+      await this.summaries.setMode(on ? 'on' : 'off')
+      return this.summaries.report(this.items)
+    })
+  }
+
+  /** 한 묶음만 요약한다. 오래 걸리므로 묻는 동안 다른 작업을 막지 않는다. */
+  async summarizeNext(): Promise<SummaryReport> {
+    const batch = await this.inOrder(() => this.summaries.nextBatch(this.items))
+    if (batch.length > 0) {
+      const answer = await this.tool.ask(promptFor(batch))
+      await this.inOrder(() => this.summaries.save(batch, answer))
+    }
+    return this.listSummaries()
+  }
+
+  setNature(itemId: string, nature: Nature | undefined): Promise<SummaryReport> {
+    return this.inOrder(async () => {
+      if (!this.shown.has(itemId)) throw new Error('항목을 찾지 못했습니다. 목록을 새로 고치세요.')
+      await this.summaries.choose(itemId, nature)
+      return this.summaries.report(this.items)
+    })
+  }
+
+  private get items(): Item[] {
+    return [...this.shown.values()]
   }
 
   /** 받아 둔 임시 파일을 지운다. */

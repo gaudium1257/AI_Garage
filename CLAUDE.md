@@ -22,3 +22,5 @@
 - `CLAUDE_CONFIG_DIR`을 지정하면 `.claude.json`도 그 폴더 안에 생긴다.
 - 이미 꺼진 플러그인을 끄면 종료 코드는 1이고 `alreadyInGoalState: true`가 온다. 실패가 아니다.
 - 설치되지 않은 플러그인을 꺼도 같은 응답이 온다. 먼저 목록에 있는지 확인한다.
+- 플러그인 버전은 `plugin.json`의 `version`, 마켓플레이스 목록의 `version`, 최신 커밋 앞 12자리 순서로 정해진다.
+- `--tools ""`와 `--safe-mode`로 실행하면 도구, 스킬, MCP가 모두 비어 있다. 외부 글을 넣어 물을 때는 `askClaude`만 쓴다.

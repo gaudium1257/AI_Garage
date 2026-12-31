@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import type { Inventory, Item, ItemKind } from '../../shared/items'
 import type { Backups } from '../safety/backups'
 import type { Applied, CatalogPlugin, PendingCommand, ToolModule } from '../tool-module'
-import type { RunClaude } from './cli'
+import { askClaude, type RunClaude } from './cli'
 import { isObject } from '../safety/config-file'
 import { checkSkillName, installPlugin, installSkill } from './install'
 import { listMcp } from './mcp'
@@ -65,6 +65,10 @@ export class ClaudeModule implements ToolModule {
     if (kind !== 'plugin') throw new Error('플러그인이 아닙니다.')
     await removePlugin(this.paths, this.backups, this.run, key, withData)
     return key
+  }
+
+  ask(prompt: string): Promise<string> {
+    return askClaude(this.run, prompt)
   }
 
   installSkill(from: string, name: string): Promise<void> {

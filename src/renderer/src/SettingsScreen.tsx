@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react'
+import type { SummaryReport } from '../../shared/summary'
 import type { UpdateReport } from '../../shared/updates'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
-import { formatTime } from './view'
+import { formatTime, stateName } from './view'
 
 interface Props {
   attempt: Attempt
   updates: UpdateReport
   setUpdates(report: UpdateReport): void
+  summaries: SummaryReport | null
+  setSummaryMode(on: boolean): void
 }
 
-export function SettingsScreen({ attempt, updates, setUpdates }: Props) {
+export function SettingsScreen({ attempt, updates, setUpdates, summaries, setSummaryMode }: Props) {
   const [checking, setChecking] = useState(false)
   const [version, setVersion] = useState('')
   const [asking, setAsking] = useState(false)
@@ -41,6 +44,24 @@ export function SettingsScreen({ attempt, updates, setUpdates }: Props) {
             }}
           >
             {checking ? '확인하는 중' : '지금 확인'}
+          </button>
+        </li>
+        <li>
+          <span>
+            <b>한국어 자동 요약</b>
+            <span className="dim block">
+              스킬과 플러그인의 설명을 PC의 Claude Code로 보내 한 줄로 줄입니다. 클로드 사용량이 들고, 새로 생기거나 바뀐 것만 요약합니다.
+              {summaries?.mode === 'on' && summaries.waiting > 0 && ` 남은 것 ${summaries.waiting}개.`}
+            </span>
+          </span>
+          <button
+            className="switch"
+            role="switch"
+            aria-checked={summaries?.mode === 'on'}
+            aria-label="한국어 자동 요약"
+            onClick={() => setSummaryMode(summaries?.mode !== 'on')}
+          >
+            {stateName(summaries?.mode === 'on')}
           </button>
         </li>
         <li>

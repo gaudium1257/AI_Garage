@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { app, ipcMain, shell } from 'electron'
+import { NATURES } from '../shared/summary'
 import type { GarageApi, Reply } from '../shared/api'
 import type { Garage } from './garage'
 
@@ -19,6 +20,14 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
     linkSource: (itemId, address) => garage.linkSource(text(itemId), text(address)),
     previewUpdate: (itemId) => garage.previewUpdate(text(itemId)),
     update: (itemId, approval) => garage.update(text(itemId), approval === undefined ? undefined : text(approval)),
+    listSummaries: () => garage.listSummaries(),
+    setSummaryMode: (on) => garage.setSummaryMode(flag(on)),
+    summarizeNext: () => garage.summarizeNext(),
+    setNature: async (itemId, nature) => {
+      const known = NATURES.find((one) => one === nature)
+      if (nature !== undefined && !known) throw new Error('잘못된 요청입니다.')
+      return garage.setNature(text(itemId), known)
+    },
     remove: (itemId, withData) => garage.remove(text(itemId), flag(withData)),
     listTrash: () => garage.listTrash(),
     restoreTrash: (trashId) => garage.restoreTrash(text(trashId)),

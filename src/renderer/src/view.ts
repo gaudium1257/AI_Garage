@@ -1,4 +1,5 @@
 import type { Item, ItemKind } from '../../shared/items'
+import type { Summary } from '../../shared/summary'
 
 export type Filter = 'all' | ItemKind
 
@@ -24,9 +25,9 @@ interface Row {
 }
 
 /** 플러그인에 든 항목은 그 플러그인 아래에 묶고, 종류를 골랐을 때는 따로 모아 보여 준다. */
-export function groupItems(items: Item[], filter: Filter, query: string): Group[] {
+export function groupItems(items: Item[], filter: Filter, query: string, summaries: Record<string, Summary> = {}): Group[] {
   const words = query.trim().toLowerCase()
-  const matches = (item: Item) => !words || `${item.name}\n${item.description}`.toLowerCase().includes(words)
+  const matches = (item: Item) => !words || `${item.name}\n${summaries[item.id]?.text ?? ''}\n${item.description}`.toLowerCase().includes(words)
   const row = (item: Item): Row => {
     const all = items.filter((candidate) => candidate.partOf === item.id)
     const found = words ? all.filter(matches) : []
@@ -59,6 +60,14 @@ export function groupItems(items: Item[], filter: Filter, query: string): Group[
 /** 스위치 하나를 바꾼 결과. 플러그인이면 그 안의 항목도 함께 바뀐다. */
 export function withEnabled(items: Item[], id: string, enabled: boolean): Item[] {
   return items.map((item) => (item.id === id || item.partOf === id ? { ...item, enabled } : item))
+}
+
+/** 태도를 바꾸는 것이 둘 이상 켜져 있으면 서로 충돌할 수 있다. */
+export function habitConflict(items: Item[], summaries: Record<string, Summary>): string[] {
+  const names = items
+    .filter((item) => item.enabled && !item.partOf && summaries[item.id]?.nature === '습관 교정')
+    .map((item) => item.name)
+  return names.length > 1 ? names : []
 }
 
 export const stateName = (enabled: boolean): string => (enabled ? '켜짐' : '꺼짐')
