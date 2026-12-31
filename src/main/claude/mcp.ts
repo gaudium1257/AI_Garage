@@ -1,10 +1,11 @@
 import { basename } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import type { Item, Lock } from '../../shared/items'
+import type { Lock } from '../../shared/items'
 import type { TrashEntry } from '../../shared/trash'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
 import { UnexpectedToolResult } from '../tool-module'
 import type { RunClaude } from './cli'
+import { endpointOf, type Found } from './duplicates'
 import type { Kept, McpShelf } from './mcp-shelf'
 import type { ClaudePaths } from './paths'
 import { withoutSecrets } from './plugins'
@@ -34,7 +35,7 @@ export class McpServers {
   ) {}
 
   /** 인자, 환경 변수, 헤더에는 키가 있을 수 있어 화면으로 보내지 않는다. */
-  async list(): Promise<Item[]> {
+  async list(): Promise<Found[]> {
     const registered = await this.registered()
     const items = Object.entries(registered).map(([name, server]) => itemOf(name, server, true, this.lockOf(name, server)))
     for (const kept of (await this.shelf?.all()) ?? []) {
@@ -200,7 +201,7 @@ function normal(server: unknown): unknown {
   return { ...server, type: type === 'streamable-http' ? 'http' : type }
 }
 
-function itemOf(name: string, server: unknown, enabled: boolean, lock?: Lock): Item {
+function itemOf(name: string, server: unknown, enabled: boolean, lock?: Lock): Found {
   const remote = isObject(server) && typeof server['url'] === 'string'
   const headers = remote && isObject(server['headers']) ? Object.keys(server['headers']) : []
   return {
@@ -210,12 +211,13 @@ function itemOf(name: string, server: unknown, enabled: boolean, lock?: Lock): I
     description: '',
     enabled,
     source: addressOf(server),
+    endpoint: endpointOf(server),
     lock,
     mayNeedLogin: (remote && !server['headersHelper'] && !headers.some((key) => key.toLowerCase() === 'authorization')) || undefined
   }
 }
 
-function addressOf(server: unknown): string | undefined {
+export function addressOf(server: unknown): string | undefined {
   if (!isObject(server)) return undefined
   if (typeof server['url'] === 'string') return withoutSecrets(server['url'])
   return typeof server['command'] === 'string' ? `${basename(server['command'])} 명령으로 실행` : undefined

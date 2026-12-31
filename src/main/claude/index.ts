@@ -1,17 +1,19 @@
 import { isAbsolute, join, resolve } from 'node:path'
-import type { Inventory, Item, ItemKind } from '../../shared/items'
+import type { Inventory, ItemKind } from '../../shared/items'
 import type { Choice } from '../../shared/projects'
 import type { TrashEntry } from '../../shared/trash'
 import type { Backups } from '../safety/backups'
 import type { Applied, CatalogPlugin, PendingCommand, ToolModule } from '../tool-module'
 import { askClaude, type RunClaude } from './cli'
 import { isObject, readConfig } from '../safety/config-file'
+import { markDuplicates, type Found } from './duplicates'
 import { checkSkillName, installPlugin, installSkill } from './install'
 import { McpServers } from './mcp'
 import type { McpShelf } from './mcp-shelf'
 import type { ClaudePaths } from './paths'
 import { listPlugins, readInstalled, refreshedPlugins, removePlugin, setPlugin, updatePlugin } from './plugins'
 import { isExposed, localSettings, readProject, restoreInProject, setInProject } from './project'
+import { PROJECT_MCP, projectServers, setProjectServer } from './project-mcp'
 import { listSkills, restoreSkill, setSkill } from './skills'
 
 export class ClaudeModule implements ToolModule {
@@ -67,11 +69,21 @@ export class ClaudeModule implements ToolModule {
   }
 
   async projectState(project: string) {
-    const [values, exposed] = await Promise.all([readProject(project), isExposed(project)])
-    return { ...values, exposed }
+    const [values, servers, exposed] = await Promise.all([
+      readProject(project), projectServers(this.paths, project), isExposed(project)
+    ])
+    return { ...values, servers, exposed }
   }
 
   async setInProject(project: string, id: string, choice: Choice): Promise<Applied | null> {
+    if (id.startsWith(PROJECT_MCP)) {
+      this.projectSettingsFile(project)
+      const server = (await projectServers(this.paths, project)).find((one) => one.id === id)
+      if (!server || choice === 'inherit') throw new Error('이 프로젝트에서 MCP를 찾지 못했습니다. 목록을 새로 고치세요.')
+      if (server.lock) throw new Error(`${server.lock.reason} 바꿀 수 있는 곳: ${server.lock.where}`)
+      const changed = await setProjectServer(this.backups, project, server.name, choice === 'on')
+      return changed ? { kind: 'mcp', name: server.name, before: { enabled: choice !== 'on' } } : null
+    }
     const { kind, key } = parseId(id)
     if (kind === 'mcp') throw new Error(PC_WIDE_MCP)
     this.projectSettingsFile(project)
@@ -84,7 +96,14 @@ export class ClaudeModule implements ToolModule {
     return before && { kind, name: key, before }
   }
 
-  restoreInProject(project: string, id: string, before: unknown): Promise<void> {
+  async restoreInProject(project: string, id: string, before: unknown): Promise<void> {
+    if (id.startsWith(PROJECT_MCP)) {
+      if (!isObject(before) || typeof before['enabled'] !== 'boolean') {
+        throw new Error('기록에 원래 값이 없어 되돌릴 수 없습니다.')
+      }
+      await setProjectServer(this.backups, project, id.slice(PROJECT_MCP.length), before['enabled'])
+      return
+    }
     const { kind, key } = parseId(id)
     if (kind === 'mcp') throw new Error(PC_WIDE_MCP)
     return restoreInProject(this.backups, project, kind, key, before)
@@ -154,18 +173,19 @@ export class ClaudeModule implements ToolModule {
   }
 
   async list(): Promise<Inventory> {
-    const parts: [ItemKind, Promise<Item[]>][] = [
+    const parts: [ItemKind, Promise<Found[]>][] = [
       ['skill', listSkills(this.paths)],
       ['plugin', listPlugins(this.paths, this.run)],
       ['mcp', this.mcp.list()]
     ]
     const results = await Promise.allSettled(parts.map(([, items]) => items))
-    const inventory: Inventory = { items: [], problems: [] }
+    const found: Found[] = []
+    const problems: Inventory['problems'] = []
     results.forEach((result, index) => {
-      if (result.status === 'fulfilled') inventory.items.push(...result.value)
-      else inventory.problems.push({ kind: parts[index]![0], message: messageOf(result.reason) })
+      if (result.status === 'fulfilled') found.push(...result.value)
+      else problems.push({ kind: parts[index]![0], message: messageOf(result.reason) })
     })
-    return inventory
+    return { items: markDuplicates(found), problems }
   }
 }
 

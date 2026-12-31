@@ -51,7 +51,7 @@ export function PresetScreen({ attempt, refreshItems }: Props) {
   return (
     <main className="wide">
       <h2>프리셋</h2>
-      <p className="dim">PC 전체에서 켜고 끈 스킬과 플러그인의 조합을 저장해 두고 한 번에 바꿉니다. 프로젝트별 설정과 MCP는 들어가지 않습니다.</p>
+      <p className="dim">PC 전체에서 켜고 끈 스킬, 플러그인, MCP의 조합을 저장해 두고 한 번에 바꿉니다. 프로젝트별 설정은 들어가지 않습니다.</p>
       <form className="address preset-form" onSubmit={save}>
         <input
           aria-label="프리셋 이름"
@@ -109,7 +109,7 @@ export function PresetScreen({ attempt, refreshItems }: Props) {
           close={() => setRemoving(null)}
           confirm={() => void during(removing.id, async () => setPresets(await window.garage.removePreset(removing.id)))}
         >
-          <p>저장한 조합만 사라지고, 스킬과 플러그인은 그대로입니다. 되돌릴 수 없습니다.</p>
+          <p>저장한 조합만 사라지고, 설치한 것은 그대로입니다. 되돌릴 수 없습니다.</p>
         </Confirm>
       )}
     </main>
@@ -141,6 +141,9 @@ function Preview({ preset, preview, close, apply }: PreviewProps) {
       <div className="scroll">
         {same && <p>바뀔 것이 없습니다.</p>}
         <NameLists risks={lists} />
+        {preview.mayNeedLogin.length > 0 && (
+          <p>끈 뒤 다시 켤 때 로그인을 새로 해야 할 수 있는 MCP: {preview.mayNeedLogin.join(', ')}</p>
+        )}
       </div>
     </Confirm>
   )

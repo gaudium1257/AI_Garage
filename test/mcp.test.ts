@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { ClaudeModule } from '../src/main/claude'
@@ -157,4 +157,49 @@ it('보관 파일이 망가졌거나 풀 수 없으면 덮어쓰지 않고 알�
   await expect(garage.setEnabled('mcp:remote', false)).rejects.toThrow('문법 오류')
   expect(calls).toHaveLength(count)
   expect(await readFile(shelfFile, 'utf8')).toBe('{ 망가짐')
+})
+
+it('프로젝트의 .mcp.json에 있는 MCP를 그 프로젝트에서만 끈다', async () => {
+  const { garage, root } = await setup()
+  const project = join(root, 'game')
+  const file = join(project, '.claude/settings.local.json')
+  await mkdir(join(project, '.claude'), { recursive: true })
+  await writeFile(join(project, '.mcp.json'), JSON.stringify({ mcpServers: { db: LOCAL, web: REMOTE, team: LOCAL } }))
+  await writeFile(join(project, '.claude/settings.json'), JSON.stringify({ disabledMcpjsonServers: ['team'] }))
+  await writeFile(file, JSON.stringify({ model: 'x', disabledMcpjsonServers: ['old'] }))
+  await garage.addProject(project)
+  const settings = async () => JSON.parse(await readFile(file, 'utf8')) as unknown
+  const states = async () => (await garage.projectState(project)).servers.map((one) => [one.name, one.enabled, !!one.lock])
+
+  expect(await states()).toEqual([['db', true, false], ['web', true, false], ['team', false, true]])
+  expect(JSON.stringify(await garage.projectState(project))).not.toContain('secret')
+  const entry = await garage.setInProject(project, 'project-mcp:db', 'off')
+  expect(await settings()).toEqual({ model: 'x', disabledMcpjsonServers: ['old', 'db'] })
+  expect((await states())[0]).toEqual(['db', false, false])
+  expect(await garage.setInProject(project, 'project-mcp:db', 'off')).toBeNull()
+  await garage.undo(entry!.id)
+  expect(await settings()).toEqual({ model: 'x', disabledMcpjsonServers: ['old'] })
+
+  await expect(garage.setInProject(project, 'project-mcp:team', 'on')).rejects.toThrow('팀 설정')
+  await expect(garage.setInProject(project, 'project-mcp:none', 'off')).rejects.toThrow('찾지 못했습니다')
+  await expect(garage.setInProject(project, 'mcp:local', 'off')).rejects.toThrow('/mcp를 쓰세요')
+  await expect(garage.setEnabled('project-mcp:db', false)).rejects.toThrow()
+})
+
+it('프리셋이 MCP도 함께 바꾸고, 실패하면 되돌린다', async () => {
+  const { garage, control, servers } = await setup()
+  const before = await servers()
+  await garage.setEnabled('mcp:local', false)
+  await garage.setEnabled('mcp:remote', false)
+  const { id } = (await garage.savePreset('끔'))[0]!
+  await garage.setEnabled('mcp:local', true)
+  await garage.setEnabled('mcp:remote', true)
+  expect(await garage.previewPreset(id)).toMatchObject({ disable: ['local', 'remote'], mayNeedLogin: ['remote'] })
+  const entry = await garage.applyPreset(id)
+  expect(await servers()).toEqual({})
+  await garage.undo(entry!.id)
+  expect(await servers()).toEqual(before)
+  control.remove = 'fail'
+  await expect(garage.applyPreset(id)).rejects.toThrow('모두 원래대로')
+  expect(await servers()).toEqual(before)
 })

@@ -88,11 +88,21 @@ export function itemsInProject(items: Item[], project: ProjectState): Item[] {
     return value ? value === 'on' : item.enabled
   }
   const parents = new Map(items.map((item) => [item.id, enabledOf(item)]))
-  return items.map((item) => ({
+  const inherited = items.map((item) => ({
     ...item,
     lock: item.kind === 'mcp' && !item.partOf ? PC_WIDE_MCP : item.lock,
     enabled: item.partOf ? (parents.get(item.partOf) ?? item.enabled) : enabledOf(item)
   }))
+  return [...inherited, ...project.servers]
+}
+
+/** 같은 것이 있는 다른 곳들 */
+export function duplicatesOf(item: Item, items: Item[]): string[] {
+  return items.filter((other) => item.sameAs?.includes(other.id)).map((other) => {
+    const plugin = other.partOf && items.find((one) => one.id === other.partOf)
+    const where = plugin ? `플러그인 ${plugin.name}` : other.kind === 'mcp' ? '직접 등록한 MCP' : other.lock ? 'claude.ai에서 동기화' : '직접 설치한 스킬'
+    return `${other.name} (${where}, ${stateName(other.enabled)})`
+  })
 }
 
 export const folderName = (path: string): string => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
