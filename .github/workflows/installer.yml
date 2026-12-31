@@ -1,0 +1,28 @@
+name: 설치 파일
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [package.json, package-lock.json, electron.vite.config.mts, scripts/**, .github/workflows/installer.yml]
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run dist
+      - name: 설치하고, 열고, 지우기
+        run: node scripts/check-installer.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI Garage
+          path: |
+            release/*.exe
+            release/first-run.png
+          retention-days: 7

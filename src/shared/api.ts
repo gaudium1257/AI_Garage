@@ -10,6 +10,9 @@ import type { TrashEntry } from './trash'
 import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from './updates'
 
 /** 화면이 본체에 보낼 수 있는 요청 전부. 여기에 없는 것은 화면에서 할 수 없다. */
+/** 브라우저로 여는 정해진 페이지 */
+export type Page = 'connectors' | 'guide' | 'report'
+
 export interface GarageApi {
   appVersion(): Promise<string>
   list(): Promise<Inventory>
@@ -80,7 +83,7 @@ export interface GarageApi {
   openBackupFolder(): Promise<void>
   /** 항목의 출처를 기본 브라우저로 연다. */
   openItemSource(itemId: string): Promise<void>
-  openConnectorPage(): Promise<void>
+  openPage(page: Page): Promise<void>
 }
 
 /** 오류 문구가 전달 과정에서 바뀌지 않도록 결과로 감싸 보낸다. */

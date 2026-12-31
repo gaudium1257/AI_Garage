@@ -55,7 +55,7 @@ const api: GarageApi = {
   openItemFolder: (itemId) => call('openItemFolder', itemId),
   openBackupFolder: () => call('openBackupFolder'),
   openItemSource: (itemId) => call('openItemSource', itemId),
-  openConnectorPage: () => call('openConnectorPage')
+  openPage: (page) => call('openPage', page)
 }
 
 contextBridge.exposeInMainWorld('garage', api)

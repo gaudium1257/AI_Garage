@@ -17,5 +17,6 @@ const contentSecurityPolicy: Plugin = {
 export default defineConfig({
   main: {},
   preload: {},
-  renderer: { plugins: [react(), contentSecurityPolicy] }
+  // 화면에 함께 묶인 React 등의 라이선스 전문을 설치 파일에 넣는다.
+  renderer: { plugins: [react(), contentSecurityPolicy], build: { license: { fileName: 'licenses.md' } } }
 })
