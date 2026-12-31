@@ -192,7 +192,8 @@ export function App() {
       return { text: `${command}: ${CLI_RESULTS[action]} ${note}`.trim() }
     })
     setChangingCli(null)
-    void refreshClis()
+    // Claude Code가 생기면 플러그인도 읽을 수 있다.
+    void (command === 'claude' ? refreshAll() : refreshClis())
   }
 
   /** 파일이 바뀌었을 수 있으니 고른 프로젝트를 다시 읽는다. */
@@ -220,7 +221,11 @@ export function App() {
     <button
       className={extra?.child ? 'child' : undefined}
       aria-current={screen === name ? 'page' : undefined}
-      onClick={() => setScreen(name)}
+      onClick={() => {
+        setScreen(name)
+        // 앞 화면의 오류가 남아 있으면 새 화면의 것으로 보인다.
+        setNotice((now) => (now?.error ? null : now))
+      }}
     >
       <span>{label}</span>
       {extra && <span className="dim">{extra.count}</span>}

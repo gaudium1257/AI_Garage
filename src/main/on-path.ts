@@ -1,5 +1,9 @@
+import { homedir } from 'node:os'
 import { access, readlink } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
+
+/** Claude Code의 공식 설치 프로그램이 쓰는 폴더. PATH에 없을 수 있다. */
+export const claudeFolders = () => [join(homedir(), '.local', 'bin')]
 
 export async function findOnPath(
   name: string,

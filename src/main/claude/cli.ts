@@ -1,7 +1,6 @@
 import { access, readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { findOnPath } from '../on-path'
+import { claudeFolders, findOnPath } from '../on-path'
 import { runProgram, type CliResult } from '../run-program'
 import { isObject, type JsonObject } from '../safety/config-file'
 import type { PendingCommand } from '../tool-module'
@@ -58,12 +57,11 @@ async function hasProgram(path: string): Promise<boolean> {
 }
 
 export async function findClaude(): Promise<string> {
-  const folders = [join(homedir(), '.local', 'bin')]
-  const path = await findOnPath('claude', ['.exe', '.cmd'], folders, hasProgram)
+  const path = await findOnPath('claude', ['.exe', '.cmd'], claudeFolders(), hasProgram)
   if (path) return path
-  const broken = await findOnPath('claude', ['.cmd'], folders)
+  const broken = await findOnPath('claude', ['.cmd'], claudeFolders())
   if (broken) throw new Error(`Claude Code의 실행 파일이 없습니다. 다시 설치하세요: ${broken}`)
-  throw new Error('Claude Code를 찾지 못했습니다. 설치되어 있는지 확인하세요.')
+  throw new Error('이 PC에 Claude Code가 없습니다. 설치됨 화면의 안내를 따라 먼저 설치하세요.')
 }
 
 /** 프로젝트 설정이 섞이지 않도록 프로젝트가 아닌 폴더(`cwd`)에서 실행한다. */

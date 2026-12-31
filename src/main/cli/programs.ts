@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { delimiter, join } from 'node:path'
-import { findOnPath } from '../on-path'
+import { claudeFolders, findOnPath } from '../on-path'
 import { isObject } from '../safety/config-file'
 import { runProgram, type CliResult } from '../run-program'
 
@@ -14,16 +14,17 @@ export interface Programs {
   refresh(): Promise<void>
 }
 
-/** LibreOffice는 설치해도 PATH에 넣지 않아, 정해진 설치 폴더도 본다. */
-const EXTRA_FOLDERS: Record<string, string[]> = {
-  soffice: [join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'LibreOffice', 'program')]
+/** PATH에 없을 수 있는 것. LibreOffice는 설치해도 PATH에 넣지 않는다. */
+const EXTRA_FOLDERS: Record<string, () => string[]> = {
+  claude: claudeFolders,
+  soffice: () => [join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'LibreOffice', 'program')]
 }
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 const offline: Fetch = () => Promise.reject(new Error('연결 없음'))
 
 export const realPrograms = (cwd: string, fetch = offline): Programs => ({
-  find: (command) => findOnPath(command, undefined, Object.hasOwn(EXTRA_FOLDERS, command) ? EXTRA_FOLDERS[command] : []),
+  find: (command) => findOnPath(command, undefined, Object.hasOwn(EXTRA_FOLDERS, command) ? EXTRA_FOLDERS[command]!() : []),
   run: (path, args, minutes = 1) => runProgram(path, args, { cwd, minutes, who: '프로그램이' }),
   // `npm outdated -g`는 nvm처럼 설치 폴더가 링크면 새 버전이 없다고 답한다.
   latest: async (npmPackage) => {
