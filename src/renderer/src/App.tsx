@@ -275,6 +275,7 @@ export function App() {
           refresh={() => void refreshView()}
           needs={clis?.needs}
           clis={clis?.clis ?? []}
+          checkingClaude={clis === null && readingClis}
           changingCli={changingCli}
           askInstall={(cli) => setAskingCli({ cli, action: 'install' })}
           setNeeds={(needs) => {

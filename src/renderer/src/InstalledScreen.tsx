@@ -25,6 +25,8 @@ interface Props {
   needs?: CliReport['needs']
   setNeeds(needs: CliReport['needs']): void
   clis: Cli[]
+  /** Claude Code가 있는지 아직 모른다. */
+  checkingClaude: boolean
   changingCli: string | null
   askInstall(cli: Cli): void
   projects: Project[]
@@ -140,7 +142,7 @@ export function InstalledScreen(props: Props) {
               </div>
             </div>
           )}
-          {!noClaude && inventory?.problems.map((problem) => (
+          {!noClaude && !props.checkingClaude && inventory?.problems.map((problem) => (
             <p key={problem.kind} className="problem" role="alert">
               {KIND_NAMES[problem.kind]} 목록을 읽지 못했습니다. {problem.message}
             </p>
@@ -170,8 +172,8 @@ export function InstalledScreen(props: Props) {
               습관 교정이 {conflict.length}개 켜져 있어 서로 충돌할 수 있습니다: {conflict.join(', ')}
             </p>
           )}
-          {!inventory && loading && <p className="empty">설치된 것을 읽고 있습니다.</p>}
-          {inventory && groups.length === 0 && !(noClaude && !query) && (
+          {(inventory ? props.checkingClaude && groups.length === 0 : loading) && <p className="empty">설치된 것을 읽고 있습니다.</p>}
+          {inventory && groups.length === 0 && (query || (!noClaude && !props.checkingClaude)) && (
             <p className="empty">
               {query ? `"${query}"에 맞는 항목이 없습니다. 다른 이름으로 검색해 보세요.` : '설치된 것이 없습니다. 탐색에서 찾아 설치할 수 있습니다.'}
             </p>
