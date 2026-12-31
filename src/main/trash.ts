@@ -28,7 +28,7 @@ export class Trash {
     const entries = await Promise.all(
       ids.map(async (id) => {
         const meta = await this.meta(id).catch(() => null)
-        return meta && { id, name: meta.name, deletedAt: meta.deletedAt, previousVersion: meta.previousVersion }
+        return meta && { id, kind: 'skill' as const, name: meta.name, deletedAt: meta.deletedAt, previousVersion: meta.previousVersion }
       })
     )
     return entries.filter((entry) => entry !== null).sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))

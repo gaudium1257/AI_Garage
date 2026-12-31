@@ -1,5 +1,6 @@
 import type { Inventory, ItemKind } from '../shared/items'
 import type { Choice, ProjectState } from '../shared/projects'
+import type { TrashEntry } from '../shared/trash'
 import type { JsonObject } from './safety/config-file'
 
 export interface Applied {
@@ -51,6 +52,13 @@ export interface ToolModule {
   /** 버전이 바뀌었는지, 또는 먼저 허락받아야 하는 명령 */
   updatePlugin(id: string, approval?: string): Promise<PendingCommand | boolean>
   removePlugin(id: string, withData: boolean): Promise<string>
+  /** 설정을 휴지통에 보관한 뒤 제거한다. */
+  removeMcp(id: string): Promise<string>
+  mcpTrash(): Promise<TrashEntry[]>
+  /** 복구한 이름. 휴지통에 있는 MCP가 아니면 null */
+  restoreMcp(trashId: string): Promise<string | null>
+  /** 휴지통에 있는 MCP가 아니면 false */
+  eraseMcp(trashId: string): Promise<boolean>
   /** 허락이 필요한 명령이 있으면 설치하지 않고 돌려준다. */
   installPlugin(source: string, marketplace: string, name: string, approval?: string): Promise<PendingCommand | null>
 }

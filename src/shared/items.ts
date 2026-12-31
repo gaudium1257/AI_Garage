@@ -21,6 +21,8 @@ export interface Item {
   source?: string
   version?: string
   folder?: string
+  /** 껐다 켜면 로그인을 다시 해야 할 수 있는 MCP */
+  mayNeedLogin?: boolean
   /** 플러그인에 들어 있는 항목이면 그 플러그인의 id */
   partOf?: string
 }

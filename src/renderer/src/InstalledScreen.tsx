@@ -6,7 +6,7 @@ import type { UpdateReport, UpdateStatus } from '../../shared/updates'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
 import { UpdateSection } from './UpdateSection'
-import { CHOICES, KIND_NAMES, groupItems, habitConflict, itemsInProject, stateName, type Filter } from './view'
+import { CHOICES, KIND_NAMES, KIND_OBJECTS, groupItems, habitConflict, itemsInProject, stateName, type Filter } from './view'
 
 interface Props {
   filter: Filter
@@ -340,11 +340,13 @@ function Detail({ item, items, status, summary, setSummaries, project, remove, r
           </>
         )}
       </dl>
-      {item.folder && (
+      {(item.folder || (item.kind === 'mcp' && !item.lock && !project)) && (
         <div className="buttons">
-          <button className="act" onClick={() => attempt(() => window.garage.openItemFolder(item.id))}>
-            폴더 열기
-          </button>
+          {item.folder && (
+            <button className="act" onClick={() => attempt(() => window.garage.openItemFolder(item.id))}>
+              폴더 열기
+            </button>
+          )}
           {!item.lock && !project && (
             <button className="act danger" disabled={removing} onClick={() => setAsking(true)}>
               {removing ? '삭제하는 중' : '삭제'}
@@ -352,10 +354,10 @@ function Detail({ item, items, status, summary, setSummaries, project, remove, r
           )}
         </div>
       )}
-      {!item.lock && !project && <UpdateSection item={item} status={status} refreshAll={refreshAll} attempt={attempt} />}
+      {!item.lock && !project && item.kind !== 'mcp' && <UpdateSection item={item} status={status} refreshAll={refreshAll} attempt={attempt} />}
       {asking && (
         <Confirm
-          title={`${item.name} ${KIND_NAMES[item.kind]}을 삭제할까요?`}
+          title={`${item.name} ${KIND_OBJECTS[item.kind]} 삭제할까요?`}
           action="삭제"
           danger
           close={() => setAsking(false)}
@@ -366,6 +368,11 @@ function Detail({ item, items, status, summary, setSummaries, project, remove, r
         >
           {item.kind === 'skill' ? (
             <p>스킬 폴더를 휴지통으로 옮깁니다. 기록 화면의 휴지통에서 복구할 수 있습니다.</p>
+          ) : item.kind === 'mcp' ? (
+            <p>
+              설정을 암호화해 휴지통에 보관하고 Claude Code에서 제거합니다. 기록 화면의 휴지통에서 복구할 수 있습니다.
+              {item.mayNeedLogin && ' 복구한 뒤 로그인을 새로 해야 할 수 있습니다.'}
+            </p>
           ) : (
             <>
               <p>

@@ -27,3 +27,6 @@
 - 프로젝트의 `.claude/settings.local.json`이 PC 전체 설정보다 우선한다. PC에서 끈 스킬도 `"on"`으로 켤 수 있다.
 - Windows에서는 세션을 연 폴더의 파일만 읽는다. git 저장소의 하위 폴더에서 열면 저장소 맨 위의 파일은 적용되지 않는다.
 - `claude plugin enable --scope local`은 이미 켜진 것을 고정하지 못하고, 항목을 지우는 명령도 없다. 그래서 프로젝트 설정은 안전한 쓰기로 고친다.
+- `claude mcp add-json <이름> - --scope user`는 설정을 표준 입력으로 받는다(2.1.327부터). Claude Code 세션 안에서는 거절되므로 `test/mcp.claude.ts`는 일반 터미널에서 실행한다. 이 제한을 피해 가지 않는다.
+- `add-json`은 모르는 항목(`cwd` 등)을 말없이 버린다. 그래서 그런 MCP는 끄지 못하게 잠근다.
+- 프로젝트의 `.mcp.json`에 있는 MCP는 `.claude/settings.local.json`의 `disabledMcpjsonServers`에 이름을 넣으면 꺼진다.

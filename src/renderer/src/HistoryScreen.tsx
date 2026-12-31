@@ -3,7 +3,7 @@ import type { BackupEntry, HistoryAction, HistoryEntry } from '../../shared/hist
 import type { TrashEntry } from '../../shared/trash'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
-import { KIND_NAMES, folderName, formatTime } from './view'
+import { KIND_NAMES, KIND_OBJECTS, folderName, formatTime } from './view'
 
 const ACTIONS: Record<HistoryAction, string> = { enable: '켬', disable: '끔', install: '설치', remove: '삭제', update: '업데이트', restore: '복구', inherit: 'PC 설정 따름으로 바꿈', preset: '프리셋 불러옴' }
 
@@ -35,7 +35,7 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
     attempt(async () => {
       await window.garage.restoreTrash(entry.id)
       await refreshItems()
-      return { text: `${entry.name} 스킬을 복구했습니다. 새 세션부터 적용됩니다.` }
+      return { text: `${entry.name} ${KIND_OBJECTS[entry.kind]} 복구했습니다. 새 세션부터 적용됩니다.` }
     }).then(load)
 
   return (
@@ -66,13 +66,13 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
       </ul>
 
       <h2>휴지통</h2>
-      <p className="dim">삭제한 스킬이 들어 있습니다. 직접 비우기 전에는 지워지지 않습니다.</p>
+      <p className="dim">삭제한 스킬과 MCP가 들어 있습니다. 직접 비우기 전에는 지워지지 않습니다.</p>
       {entries && trash.length === 0 && <p className="empty">휴지통이 비어 있습니다.</p>}
       <ul className="records">
         {trash.map((entry) => (
           <li key={entry.id}>
             <span>
-              <b>{entry.name}</b> {entry.previousVersion && '이전 버전'}
+              <b>{entry.name}</b> {KIND_NAMES[entry.kind]} {entry.previousVersion && '이전 버전'}
               <span className="dim block">{formatTime(entry.deletedAt)}</span>
             </span>
             <span className="buttons">
@@ -111,7 +111,7 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
       </ul>
       {erasing && (
         <Confirm
-          title={erasing.length === 1 ? `${erasing[0]!.name} 스킬을 완전히 삭제할까요?` : `휴지통의 스킬 ${erasing.length}개를 모두 삭제할까요?`}
+          title={erasing.length === 1 ? `${erasing[0]!.name} ${KIND_OBJECTS[erasing[0]!.kind]} 완전히 삭제할까요?` : `휴지통의 ${erasing.length}개를 모두 삭제할까요?`}
           action="완전히 삭제"
           danger
           close={() => setErasing(null)}
@@ -122,7 +122,7 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
             }).then(load)
           }
         >
-          <p>파일이 지워지고 되돌릴 수 없습니다.</p>
+          <p>보관한 파일과 설정이 지워지고 되돌릴 수 없습니다.</p>
         </Confirm>
       )}
       {restoring && (
