@@ -1,23 +1,31 @@
 import { isAbsolute, join, resolve } from 'node:path'
 import type { Inventory, Item, ItemKind } from '../../shared/items'
 import type { Choice } from '../../shared/projects'
+import type { TrashEntry } from '../../shared/trash'
 import type { Backups } from '../safety/backups'
 import type { Applied, CatalogPlugin, PendingCommand, ToolModule } from '../tool-module'
 import { askClaude, type RunClaude } from './cli'
 import { isObject, readConfig } from '../safety/config-file'
 import { checkSkillName, installPlugin, installSkill } from './install'
-import { listMcp } from './mcp'
+import { McpServers } from './mcp'
+import type { McpShelf } from './mcp-shelf'
 import type { ClaudePaths } from './paths'
 import { listPlugins, readInstalled, refreshedPlugins, removePlugin, setPlugin, updatePlugin } from './plugins'
 import { isExposed, localSettings, readProject, restoreInProject, setInProject } from './project'
 import { listSkills, restoreSkill, setSkill } from './skills'
 
 export class ClaudeModule implements ToolModule {
+  private readonly mcp: McpServers
+
   constructor(
     private readonly paths: ClaudePaths,
     private readonly run: RunClaude,
-    private readonly backups: Backups
-  ) {}
+    private readonly backups: Backups,
+    /** 없으면 MCP는 보기만 한다. */
+    shelf?: McpShelf
+  ) {
+    this.mcp = new McpServers(paths, run, shelf)
+  }
 
   get settingsFile(): string {
     return this.paths.settings
@@ -27,6 +35,10 @@ export class ClaudeModule implements ToolModule {
     const { kind, key } = parseId(id)
     if (kind === 'plugin') {
       const changed = await setPlugin(this.paths, this.backups, this.run, key, enabled)
+      return changed ? { kind, name: key, before: { enabled: !enabled } } : null
+    }
+    if (kind === 'mcp') {
+      const changed = await this.mcp.setEnabled(key, enabled)
       return changed ? { kind, name: key, before: { enabled: !enabled } } : null
     }
     await this.skillFolder(id)
@@ -39,7 +51,8 @@ export class ClaudeModule implements ToolModule {
     if (!isObject(before) || typeof before['enabled'] !== 'boolean') {
       throw new Error('기록에 원래 값이 없어 되돌릴 수 없습니다.')
     }
-    await setPlugin(this.paths, this.backups, this.run, key, before['enabled'])
+    if (kind === 'mcp') await this.mcp.setEnabled(key, before['enabled'])
+    else await setPlugin(this.paths, this.backups, this.run, key, before['enabled'])
   }
 
   /** 설정 폴더가 PC 전체 설정과 같은 곳은 프로젝트로 다루지 않는다. */
@@ -60,6 +73,7 @@ export class ClaudeModule implements ToolModule {
 
   async setInProject(project: string, id: string, choice: Choice): Promise<Applied | null> {
     const { kind, key } = parseId(id)
+    if (kind === 'mcp') throw new Error(PC_WIDE_MCP)
     this.projectSettingsFile(project)
     if (kind === 'skill') {
       await this.skillFolder(id)
@@ -72,6 +86,7 @@ export class ClaudeModule implements ToolModule {
 
   restoreInProject(project: string, id: string, before: unknown): Promise<void> {
     const { kind, key } = parseId(id)
+    if (kind === 'mcp') throw new Error(PC_WIDE_MCP)
     return restoreInProject(this.backups, project, kind, key, before)
   }
 
@@ -107,6 +122,25 @@ export class ClaudeModule implements ToolModule {
     return key
   }
 
+  async removeMcp(id: string): Promise<string> {
+    const { kind, key } = parseId(id)
+    if (kind !== 'mcp') throw new Error('MCP가 아닙니다.')
+    await this.mcp.remove(key)
+    return key
+  }
+
+  mcpTrash(): Promise<TrashEntry[]> {
+    return this.mcp.trash()
+  }
+
+  restoreMcp(trashId: string): Promise<string | null> {
+    return this.mcp.restore(trashId)
+  }
+
+  eraseMcp(trashId: string): Promise<boolean> {
+    return this.mcp.erase(trashId)
+  }
+
   ask(prompt: string): Promise<string> {
     return askClaude(this.run, prompt)
   }
@@ -123,7 +157,7 @@ export class ClaudeModule implements ToolModule {
     const parts: [ItemKind, Promise<Item[]>][] = [
       ['skill', listSkills(this.paths)],
       ['plugin', listPlugins(this.paths, this.run)],
-      ['mcp', listMcp(this.paths)]
+      ['mcp', this.mcp.list()]
     ]
     const results = await Promise.allSettled(parts.map(([, items]) => items))
     const inventory: Inventory = { items: [], problems: [] }
@@ -135,12 +169,14 @@ export class ClaudeModule implements ToolModule {
   }
 }
 
-/** 플러그인 안의 항목과 MCP처럼 여기서 바꿀 수 없는 것은 거절한다. */
-function parseId(id: string): { kind: 'skill' | 'plugin'; key: string } {
-  const match = /^(skill|plugin):(.+)$/s.exec(id)
-  const kind = match?.[1]
+const PC_WIDE_MCP = 'PC 전체 MCP를 한 프로젝트에서만 끄려면 그 프로젝트에서 연 Claude Code의 /mcp를 쓰세요.'
+
+/** 플러그인 안의 항목처럼 여기서 바꿀 수 없는 것은 거절한다. */
+function parseId(id: string): { kind: ItemKind; key: string } {
+  const match = /^(skill|plugin|mcp):(.+)$/s.exec(id)
+  const kind = match?.[1] as ItemKind | undefined
   const key = match?.[2]
-  if (!key || (kind !== 'skill' && kind !== 'plugin')) throw new Error('이 항목은 여기서 바꿀 수 없습니다.')
+  if (!key || !kind) throw new Error('이 항목은 여기서 바꿀 수 없습니다.')
   if (kind === 'plugin' && (key.includes('#') || key.endsWith('@builtin'))) {
     throw new Error('이 플러그인은 여기서 바꿀 수 없습니다.')
   }

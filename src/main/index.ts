@@ -1,12 +1,19 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, net, session } from 'electron'
+import { app, BrowserWindow, net, safeStorage, session } from 'electron'
 import { ClaudeModule } from './claude'
 import { claudeRunner } from './claude/cli'
+import { McpShelf, type Cipher } from './claude/mcp-shelf'
 import { claudePaths } from './claude/paths'
 import { Garage } from './garage'
 import { GitHub } from './install/github'
 import { registerIpc } from './ipc'
 import { Backups } from './safety/backups'
+
+/** Windows 계정에 묶인 키로 잠근다. 다른 계정이나 다른 PC에서는 풀 수 없다. */
+const cipher: Cipher = {
+  encrypt: (text) => safeStorage.encryptString(text).toString('base64'),
+  decrypt: (text) => safeStorage.decryptString(Buffer.from(text, 'base64'))
+}
 
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -49,7 +56,8 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
     const dataFolder = app.getPath('userData')
     const backups = new Backups(join(dataFolder, 'backups'))
-    const claude = new ClaudeModule(claudePaths(), claudeRunner(dataFolder), backups)
+    const shelf = safeStorage.isEncryptionAvailable() ? new McpShelf(join(dataFolder, 'mcp.json'), cipher) : undefined
+    const claude = new ClaudeModule(claudePaths(), claudeRunner(dataFolder), backups, shelf)
     // Windows의 프록시 설정을 따르도록 Electron의 통신 기능을 쓴다.
     const github = new GitHub((url, init) => net.fetch(url, init))
     const garage = new Garage(claude, backups, dataFolder, github, () => net.isOnline())

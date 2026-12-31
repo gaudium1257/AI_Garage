@@ -3,11 +3,13 @@ import { join } from 'node:path'
 import { expect, vi } from 'vitest'
 import { ClaudeModule } from '../src/main/claude'
 import { claudeRunner } from '../src/main/claude/cli'
+import { McpShelf } from '../src/main/claude/mcp-shelf'
 import { claudePaths } from '../src/main/claude/paths'
 import { Garage } from '../src/main/garage'
 import type { GitHub } from '../src/main/install/github'
 import { Backups } from '../src/main/safety/backups'
 import { fakeHome } from './fake-home'
+import { fakeCipher } from './fake-mcp'
 
 const skill = '---\nname: inner\ndescription: 시험\n---\n본문'
 
@@ -33,12 +35,12 @@ export async function realClaude(github: GitHub) {
   await ok(['plugin', 'install', 'sample@garage-test'])
 
   const backups = new Backups(join(root, 'data', 'backups'))
-  const garage = new Garage(new ClaudeModule(claudePaths(config), run, backups), backups, join(root, 'data'), github)
+  const garage = new Garage(new ClaudeModule(claudePaths(config), run, backups, new McpShelf(join(root, 'data/mcp.json'), fakeCipher)), backups, join(root, 'data'), github)
   /** 새 세션이 시작될 때 Claude Code가 알려 주는 정보 */
   const session = async (args = ['-p'], folder = work) => {
     const { stdout } = await claudeRunner(folder)([...args, '--output-format', 'stream-json', '--verbose'], 'hi')
     const first = stdout.split('\n').find((line) => line.includes('"subtype":"init"'))!
     return JSON.parse(first) as { skills: string[]; tools: string[]; mcp_servers: unknown[] }
   }
-  return { root, config, garage, session }
+  return { root, config, garage, session, run }
 }

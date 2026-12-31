@@ -3,12 +3,13 @@ import type { Inventory, Item } from '../../shared/items'
 import type { Choice, Project, ProjectState } from '../../shared/projects'
 import type { SummaryReport } from '../../shared/summary'
 import type { UpdateReport } from '../../shared/updates'
+import { Confirm } from './Confirm'
 import { HistoryScreen } from './HistoryScreen'
 import { InstallScreen } from './InstallScreen'
 import { InstalledScreen } from './InstalledScreen'
 import { PresetScreen } from './PresetScreen'
 import { SettingsScreen } from './SettingsScreen'
-import { CHOICES, KIND_NAMES, WHEN_APPLIED, stateName, withEnabled, type Filter } from './view'
+import { CHOICES, KIND_NAMES, KIND_OBJECTS, WHEN_APPLIED, stateName, withEnabled, type Filter } from './view'
 
 type Screen = Filter | 'install' | 'presets' | 'history' | 'settings'
 
@@ -30,6 +31,8 @@ export function App() {
   const [projects, setProjects] = useState<Project[]>([])
   /** 고른 프로젝트. null이면 PC 전체. 앱을 열 때마다 PC 전체로 시작한다. */
   const [project, setProject] = useState<ProjectState | null>(null)
+  /** 끄기 전에 로그인 안내를 확인받는 MCP */
+  const [turningOff, setTurningOff] = useState<Item | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
 
   const summarizing = useRef(false)
@@ -112,6 +115,12 @@ export function App() {
     setBusy((now) => new Set([...now].filter((other) => other !== item.id)))
   }
 
+  function askToggle(id: string, enabled: boolean) {
+    const item = inventory?.items.find((candidate) => candidate.id === id)
+    if (item?.mayNeedLogin && !enabled && !busy.has(id)) setTurningOff(item)
+    else void toggle(id, enabled)
+  }
+
   async function toggle(id: string, enabled: boolean) {
     const item = inventory?.items.find((candidate) => candidate.id === id)
     if (!item || busy.has(id)) return
@@ -136,8 +145,8 @@ export function App() {
     attempt(async () => {
       await window.garage.remove(item.id, withData)
       await refreshAll()
-      const where = item.kind === 'skill' ? ' 기록의 휴지통에서 복구할 수 있습니다.' : ''
-      return { text: `${item.name} ${KIND_NAMES[item.kind]}을 삭제했습니다.${where} ${WHEN_APPLIED[item.kind]}` }
+      const where = item.kind !== 'plugin' ? ' 기록의 휴지통에서 복구할 수 있습니다.' : ''
+      return { text: `${item.name} ${KIND_OBJECTS[item.kind]} 삭제했습니다.${where} ${WHEN_APPLIED[item.kind]}` }
     })
 
   /** 파일이 바뀌었을 수 있으니 고른 프로젝트를 다시 읽는다. */
@@ -202,7 +211,7 @@ export function App() {
           inventory={inventory}
           loading={loading}
           busy={busy}
-          toggle={toggle}
+          toggle={askToggle}
           remove={remove}
           updates={updates}
           summaries={summaries}
@@ -216,6 +225,16 @@ export function App() {
           choose={choose}
           attempt={attempt}
         />
+      )}
+      {turningOff && (
+        <Confirm
+          title={`${turningOff.name} MCP를 끌까요?`}
+          action="끄기"
+          close={() => setTurningOff(null)}
+          confirm={() => void toggle(turningOff.id, false)}
+        >
+          <p>설정은 암호화해 보관하고, 켜면 그대로 다시 등록합니다. 로그인이 필요한 MCP면 다시 켠 뒤 로그인을 새로 해야 할 수 있습니다.</p>
+        </Confirm>
       )}
       {notice && <Toast notice={notice} close={() => setNotice(null)} undo={undo} />}
     </div>

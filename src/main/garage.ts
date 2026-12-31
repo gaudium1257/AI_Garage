@@ -131,13 +131,18 @@ export class Garage {
     })
   }
 
-  /** 스킬은 휴지통으로 옮기고, 플러그인은 공식 명령으로 지운다. */
+  /** 스킬과 MCP는 휴지통에 보관하고, 플러그인은 공식 명령으로 지운다. */
   remove(itemId: string, withData: boolean): Promise<void> {
     return this.write(async () => {
       await this.updater.setStatus(itemId, undefined)
       if (itemId.startsWith('plugin:')) {
         const name = await this.tool.removePlugin(itemId, withData)
         await this.history.add({ itemId, kind: 'plugin', name: this.nameOf(itemId, name), action: 'remove' })
+        return
+      }
+      if (itemId.startsWith('mcp:')) {
+        const name = await this.tool.removeMcp(itemId)
+        await this.history.add({ itemId, kind: 'mcp', name, action: 'remove' })
         return
       }
       const { name, folder } = await this.tool.skillFolder(itemId)
@@ -212,11 +217,18 @@ export class Garage {
   }
 
   listTrash(): Promise<TrashEntry[]> {
-    return this.inOrder(() => this.trash.list())
+    return this.inOrder(async () =>
+      [...(await this.trash.list()), ...(await this.tool.mcpTrash())].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
+    )
   }
 
   restoreTrash(trashId: string): Promise<void> {
     return this.write(async () => {
+      const mcp = await this.tool.restoreMcp(trashId)
+      if (mcp !== null) {
+        await this.history.add({ itemId: `mcp:${mcp}`, kind: 'mcp', name: mcp, action: 'restore' })
+        return
+      }
       const { name } = await this.trash.meta(trashId)
       const record = await this.trash.restore(trashId, this.tool.skillPlace(name))
       if (record) await this.records.set(name, record)
@@ -228,7 +240,9 @@ export class Garage {
   /** 완전히 지운다. 화면에서 확인을 받은 뒤에만 부른다. */
   eraseTrash(trashIds: string[]): Promise<void> {
     return this.write(async () => {
-      for (const id of trashIds) await this.trash.erase(id)
+      for (const id of trashIds) {
+        if (!(await this.tool.eraseMcp(id))) await this.trash.erase(id)
+      }
     })
   }
 
