@@ -5,7 +5,7 @@ import type { Attempt } from './App'
 import { Confirm } from './Confirm'
 import { KIND_NAMES, formatTime } from './view'
 
-const ACTIONS: Record<HistoryAction, string> = { enable: '켬', disable: '끔', install: '설치', remove: '삭제', restore: '복구' }
+const ACTIONS: Record<HistoryAction, string> = { enable: '켬', disable: '끔', install: '설치', remove: '삭제', update: '업데이트', restore: '복구' }
 
 interface Props {
   undo(entryId: string): Promise<void>

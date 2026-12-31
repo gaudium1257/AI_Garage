@@ -8,6 +8,8 @@ export interface FakeRepo {
   files: Record<string, string | object>
   links?: Record<string, string>
   sha?: string
+  /** 예전 커밋의 파일 */
+  old?: Record<string, Record<string, string | object>>
 }
 
 /** 인터넷 대신 메모리의 저장소로 답하는 깃허브. 답을 바꾸려면 `repos`를 고친다. */
@@ -16,11 +18,20 @@ export function fakeGitHub(repos: Record<string, FakeRepo>): { github: GitHub; r
   const shaOf = (name: string) => repos[name]!.sha ?? 'a'.repeat(40)
   const github = new GitHub(async (url) => {
     requests.push(url)
-    const name = /(?:repos|codeload\.github\.com)\/([^/]+\/[^/]+)/.exec(url)?.[1] ?? ''
+    const name = /(?:repos|codeload\.github\.com|raw\.githubusercontent\.com)\/([^/]+\/[^/]+)/.exec(url)?.[1] ?? ''
     const repo = repos[name]
     if (!repo) return new Response('', { status: 404 })
     if (url.includes('/commits/')) return new Response(shaOf(name))
-    if (url.includes('/compare/')) return Response.json({})
+    if (url.includes('/git/trees/')) {
+      const [sha = '', path = ''] = decodeURIComponent(url.split('/git/trees/')[1]!).split(':')
+      const files = sha === shaOf(name) ? repo.files : (repo.old?.[sha] ?? {})
+      const inside = Object.entries(files).filter(([file]) => file.startsWith(`${path}/`))
+      return inside.length > 0 ? Response.json({ sha: JSON.stringify(inside) }) : new Response('', { status: 404 })
+    }
+    if (url.includes('raw.githubusercontent.com')) {
+      const file = repo.files[url.split('/').slice(6).join('/')]
+      return file === undefined ? new Response('', { status: 404 }) : Response.json(file)
+    }
     if (!url.includes('codeload')) {
       return Response.json({
         full_name: name, stargazers_count: 12, pushed_at: '2026-12-01T00:00:00Z', license: { spdx_id: 'MIT' }

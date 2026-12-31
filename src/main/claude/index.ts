@@ -1,13 +1,13 @@
 import { join } from 'node:path'
 import type { Inventory, Item, ItemKind } from '../../shared/items'
 import type { Backups } from '../safety/backups'
-import type { Applied, PendingCommand, ToolModule } from '../tool-module'
+import type { Applied, CatalogPlugin, PendingCommand, ToolModule } from '../tool-module'
 import type { RunClaude } from './cli'
 import { isObject } from '../safety/config-file'
 import { checkSkillName, installPlugin, installSkill } from './install'
 import { listMcp } from './mcp'
 import type { ClaudePaths } from './paths'
-import { listPlugins, removePlugin, setPlugin } from './plugins'
+import { listPlugins, refreshedPlugins, removePlugin, setPlugin, updatePlugin } from './plugins'
 import { listSkills, restoreSkill, setSkill } from './skills'
 
 export class ClaudeModule implements ToolModule {
@@ -50,6 +50,14 @@ export class ClaudeModule implements ToolModule {
   skillPlace(name: string): string {
     checkSkillName(name)
     return join(this.paths.skills, name)
+  }
+
+  refreshedPlugins(): Promise<CatalogPlugin[]> {
+    return refreshedPlugins(this.paths, this.run)
+  }
+
+  updatePlugin(id: string, approval?: string): Promise<PendingCommand | boolean> {
+    return updatePlugin(this.paths, this.backups, this.run, parseId(id).key, approval)
   }
 
   async removePlugin(id: string, withData: boolean): Promise<string> {

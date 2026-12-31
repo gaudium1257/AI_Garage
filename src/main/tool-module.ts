@@ -1,4 +1,5 @@
 import type { Inventory, ItemKind } from '../shared/items'
+import type { JsonObject } from './safety/config-file'
 
 export interface Applied {
   kind: ItemKind
@@ -11,6 +12,15 @@ export interface Applied {
 export interface PendingCommand {
   command: string
   approval: string
+}
+
+export interface CatalogPlugin {
+  id: string
+  version?: string
+  installPath: string
+  /** 마켓플레이스에서 찾지 못했으면 없다. */
+  entry?: JsonObject
+  marketplace?: { root: string; source: unknown }
 }
 
 /** AI 도구마다 하나씩 만드는 모듈의 공통 틀. 화면과 백업은 이 틀만 안다. */
@@ -26,6 +36,10 @@ export interface ToolModule {
   skillFolder(id: string): Promise<{ name: string; folder: string }>
   /** 스킬이 원래 있어야 할 자리 */
   skillPlace(name: string): string
+  /** 마켓플레이스 정보를 새로 받아, 설치된 플러그인의 최신 정보를 찾는다. */
+  refreshedPlugins(): Promise<CatalogPlugin[]>
+  /** 버전이 바뀌었는지, 또는 먼저 허락받아야 하는 명령 */
+  updatePlugin(id: string, approval?: string): Promise<PendingCommand | boolean>
   removePlugin(id: string, withData: boolean): Promise<string>
   /** 허락이 필요한 명령이 있으면 설치하지 않고 돌려준다. */
   installPlugin(source: string, marketplace: string, name: string, approval?: string): Promise<PendingCommand | null>

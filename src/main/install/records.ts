@@ -11,6 +11,7 @@ export interface SkillRecord {
   repo: string
   ref?: string
   path: string
+  /** 설치한 커밋. 주소만 연결하고 업데이트한 적이 없으면 빈 글자 */
   sha: string
   /** 설치한 그대로의 파일별 지문 */
   files: Record<string, string>
@@ -37,6 +38,11 @@ const isRecord = (value: unknown): value is SkillRecord =>
 
 export async function fingerprint(folder: string): Promise<Record<string, string>> {
   const files = await filesIn(folder)
-  const hash = async (file: string) => createHash('sha256').update(await readFile(join(folder, file))).digest('hex')
+  const hash = async (file: string) => {
+    const data = await readFile(join(folder, file))
+    // git은 Windows에서 글자 파일의 줄바꿈을 바꿔 놓기도 하므로, 줄바꿈만 다르면 같은 파일로 본다.
+    const same = data.includes(0) ? data : Buffer.from(data.toString('latin1').replaceAll('\r\n', '\n'), 'latin1')
+    return createHash('sha256').update(same).digest('hex')
+  }
   return Object.fromEntries(await Promise.all(files.map(async (file) => [file, await hash(file)] as const)))
 }

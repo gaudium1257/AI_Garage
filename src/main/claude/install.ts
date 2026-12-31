@@ -5,7 +5,7 @@ import { errorCode } from '../safety/atomic-write'
 import { readTextOrNull, type Backups } from '../safety/backups'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
 import { UnexpectedToolResult, type PendingCommand } from '../tool-module'
-import { answerOf, failureOf, type RunClaude } from './cli'
+import { failureOf, pendingCommand, type RunClaude } from './cli'
 import type { ClaudePaths } from './paths'
 import { readInstalled } from './plugins'
 
@@ -76,10 +76,8 @@ export async function installPlugin(
   }
   // 설치하지 않았으면 이번에 등록한 마켓플레이스도 남기지 않는다. 허락을 받으면 다시 등록한다.
   if (registered === undefined) await run(['plugin', 'marketplace', 'remove', marketplace, '--json'])
-  const shown = answerOf(result)['shownCommand']
-  if (isObject(shown) && typeof shown['command'] === 'string' && typeof shown['sha256'] === 'string') {
-    return { command: shown['command'], approval: shown['sha256'] }
-  }
+  const pending = pendingCommand(result)
+  if (pending) return pending
   throw new Error(failureOf(result, '플러그인을 설치하지 못했습니다.'))
 }
 

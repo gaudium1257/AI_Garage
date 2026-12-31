@@ -98,7 +98,7 @@ describe('스킬 설치', () => {
     const { garage, root } = await setup({ 'o/empty': { files: { 'a.txt': '' } } })
     await expect(garage.inspect('o/empty')).rejects.toThrow('설치할 수 있는')
     await expect(garage.inspect('o/none')).rejects.toThrow('찾지 못했습니다')
-    expect(await readdir(join(root, 'data/temp'))).toEqual([])
+    expect(await readdir(join(root, 'data/temp/install'))).toEqual([])
   })
 
   it.each(['synced', 'CON', '.hidden', 'a:b', 'a/b', '끝점.', ''])('폴더 이름으로 쓸 수 없는 "%s"는 거절한다', (name) => {

@@ -3,10 +3,12 @@ import type { BackupEntry, HistoryEntry } from '../shared/history'
 import type { InstallPreview, InstallResult, Inspection } from '../shared/install'
 import type { Inventory, Item } from '../shared/items'
 import type { TrashEntry } from '../shared/trash'
+import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from '../shared/updates'
 import { History, publicEntry } from './history'
 import type { GitHub } from './install/github'
 import { Installer } from './install/installer'
 import { SkillRecords } from './install/records'
+import { Updater } from './install/updater'
 import type { Backups } from './safety/backups'
 import { Trash } from './trash'
 import { UnexpectedToolResult, type ToolModule } from './tool-module'
@@ -16,7 +18,8 @@ export class Garage {
   private readonly history: History
   private readonly records: SkillRecords
   private readonly trash: Trash
-  readonly installer: Installer
+  private readonly installer: Installer
+  private readonly updater: Updater
   private queue: Promise<unknown> = Promise.resolve()
   private readOnlyReason: string | undefined
   private shown = new Map<string, Item>()
@@ -25,12 +28,16 @@ export class Garage {
     private readonly tool: ToolModule,
     private readonly backups: Backups,
     dataFolder: string,
-    github: GitHub
+    github: GitHub,
+    private readonly isOnline: () => boolean = () => true
   ) {
     this.history = new History(join(dataFolder, 'history.json'))
     this.records = new SkillRecords(join(dataFolder, 'skills.json'))
     this.trash = new Trash(join(dataFolder, 'trash'))
-    this.installer = new Installer(tool, github, this.records, join(dataFolder, 'temp'))
+    this.installer = new Installer(tool, github, this.records, join(dataFolder, 'temp', 'install'))
+    this.updater = new Updater(
+      tool, github, this.records, this.trash, join(dataFolder, 'updates.json'), join(dataFolder, 'temp', 'update')
+    )
   }
 
   list(): Promise<Inventory> {
@@ -98,6 +105,7 @@ export class Garage {
       if (result.status === 'installed') {
         const kind = key.startsWith('plugin:') ? 'plugin' : 'skill'
         const itemId = kind === 'plugin' ? key : `skill:${result.name}`
+        await this.updater.setStatus(itemId, undefined)
         await this.history.add({ itemId, kind, name: result.name, action: 'install' })
       }
       return result
@@ -107,9 +115,10 @@ export class Garage {
   /** 스킬은 휴지통으로 옮기고, 플러그인은 공식 명령으로 지운다. */
   remove(itemId: string, withData: boolean): Promise<void> {
     return this.write(async () => {
+      await this.updater.setStatus(itemId, undefined)
       if (itemId.startsWith('plugin:')) {
         const name = await this.tool.removePlugin(itemId, withData)
-        await this.history.add({ itemId, kind: 'plugin', name, action: 'remove' })
+        await this.history.add({ itemId, kind: 'plugin', name: this.nameOf(itemId, name), action: 'remove' })
         return
       }
       const { name, folder } = await this.tool.skillFolder(itemId)
@@ -117,6 +126,37 @@ export class Garage {
       await this.records.set(name, undefined)
       await this.history.add({ itemId, kind: 'skill', name, action: 'remove' })
     })
+  }
+
+  /** 인터넷이 없으면 확인하지 않고 저장해 둔 결과를 돌려준다. 확인하는 동안에도 스위치는 쓸 수 있다. */
+  updates(force: boolean): Promise<UpdateReport> {
+    if (this.isOnline()) return this.updater.report(force, (work) => this.inOrder(work))
+    if (force) return Promise.reject(new Error('인터넷에 연결되어 있지 않아 확인하지 못했습니다.'))
+    return this.updater.saved()
+  }
+
+  linkSource(itemId: string, address: string): Promise<UpdateStatus> {
+    return this.write(() => this.updater.link(itemId, address))
+  }
+
+  previewUpdate(itemId: string): Promise<UpdatePreview> {
+    return this.inOrder(() => this.updater.preview(itemId))
+  }
+
+  update(itemId: string, approval?: string): Promise<UpdateResult> {
+    return this.write(async () => {
+      const result = await this.updater.apply(itemId, approval)
+      if (result.status === 'updated') {
+        const kind = itemId.startsWith('plugin:') ? 'plugin' : 'skill'
+        await this.history.add({ itemId, kind, name: this.nameOf(itemId, itemId.slice(kind.length + 1)), action: 'update' })
+      }
+      return result
+    })
+  }
+
+  /** 받아 둔 임시 파일을 지운다. */
+  async dispose(): Promise<void> {
+    await Promise.all([this.installer.dispose(), this.updater.dispose()])
   }
 
   listTrash(): Promise<TrashEntry[]> {
@@ -128,6 +168,7 @@ export class Garage {
       const { name } = await this.trash.meta(trashId)
       const record = await this.trash.restore(trashId, this.tool.skillPlace(name))
       if (record) await this.records.set(name, record)
+      await this.updater.setStatus(`skill:${name}`, undefined)
       await this.history.add({ itemId: `skill:${name}`, kind: 'skill', name, action: 'restore' })
     })
   }
@@ -150,6 +191,11 @@ export class Garage {
   /** 설정 파일 전체를 되돌린다. 이후의 다른 변경도 사라진다. */
   restoreBackup(backupId: string): Promise<void> {
     return this.write(() => this.backups.restore(this.tool.settingsFile, backupId))
+  }
+
+  /** 목록에 보이던 이름으로 기록한다. */
+  private nameOf(itemId: string, fallback: string): string {
+    return this.shown.get(itemId)?.name ?? fallback
   }
 
   private write<T>(work: () => Promise<T>): Promise<T> {

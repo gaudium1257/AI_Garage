@@ -1,8 +1,17 @@
 import { useEffect, useState } from 'react'
+import type { UpdateReport } from '../../shared/updates'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
+import { formatTime } from './view'
 
-export function SettingsScreen({ attempt }: { attempt: Attempt }) {
+interface Props {
+  attempt: Attempt
+  updates: UpdateReport
+  setUpdates(report: UpdateReport): void
+}
+
+export function SettingsScreen({ attempt, updates, setUpdates }: Props) {
+  const [checking, setChecking] = useState(false)
   const [version, setVersion] = useState('')
   const [asking, setAsking] = useState(false)
   useEffect(() => void window.garage.appVersion().then(setVersion), [])
@@ -10,6 +19,30 @@ export function SettingsScreen({ attempt }: { attempt: Attempt }) {
     <main className="wide">
       <h2>설정</h2>
       <ul className="records">
+        <li>
+          <span>
+            <b>업데이트 확인</b>
+            <span className="dim block">
+              앱을 열 때 하루에 한 번 확인합니다. 마지막 확인: {updates.checkedAt ? formatTime(updates.checkedAt) : '아직 없음'}
+            </span>
+          </span>
+          <button
+            className="act"
+            disabled={checking}
+            onClick={async () => {
+              setChecking(true)
+              await attempt(async () => {
+                const report = await window.garage.updates(true)
+                setUpdates(report)
+                const count = Object.values(report.statuses).filter((one) => one.state === 'available').length
+                return { text: count > 0 ? `업데이트할 수 있는 것이 ${count}개 있습니다.` : '새 업데이트가 없습니다.' }
+              })
+              setChecking(false)
+            }}
+          >
+            {checking ? '확인하는 중' : '지금 확인'}
+          </button>
+        </li>
         <li>
           <span>
             <b>백업 폴더</b>

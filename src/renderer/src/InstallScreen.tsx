@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import type { InstallChoice, InstallPreview, Inspection } from '../../shared/install'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
+import { Risks } from './Risks'
 import { KIND_NAMES, WHEN_APPLIED, formatSize, formatTime } from './view'
 
 type Busy = 'inspect' | 'preview' | 'install' | null
@@ -152,18 +153,7 @@ function Preview({ preview, installing, install, back }: PreviewProps) {
       ) : (
         <>
           <p className="dim">아래 파일은 클로드가 쓰거나 자동으로 실행될 수 있습니다. 믿을 수 있는 곳인지 확인하세요.</p>
-          {risks.map((risk) => (
-            <details key={risk.label} open={risk.names.length <= 8}>
-              <summary>
-                {risk.label} {risk.names.length}개
-              </summary>
-              <ul>
-                {risk.names.map((name) => (
-                  <li key={name}>{name}</li>
-                ))}
-              </ul>
-            </details>
-          ))}
+          <Risks risks={risks} />
         </>
       )}
       {conflict && (

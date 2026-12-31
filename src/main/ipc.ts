@@ -15,6 +15,10 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
     previewInstall: (token, key) => garage.previewInstall(text(token), text(key)),
     install: (token, key, approval) =>
       garage.install(text(token), text(key), approval === undefined ? undefined : text(approval)),
+    updates: (force) => garage.updates(flag(force)),
+    linkSource: (itemId, address) => garage.linkSource(text(itemId), text(address)),
+    previewUpdate: (itemId) => garage.previewUpdate(text(itemId)),
+    update: (itemId, approval) => garage.update(text(itemId), approval === undefined ? undefined : text(approval)),
     remove: (itemId, withData) => garage.remove(text(itemId), flag(withData)),
     listTrash: () => garage.listTrash(),
     restoreTrash: (trashId) => garage.restoreTrash(text(trashId)),

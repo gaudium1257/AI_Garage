@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { Inventory, Item } from '../../shared/items'
+import type { UpdateReport, UpdateStatus } from '../../shared/updates'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
+import { UpdateSection } from './UpdateSection'
 import { KIND_NAMES, groupItems, stateName, type Filter } from './view'
 
 interface Props {
@@ -11,11 +13,13 @@ interface Props {
   busy: ReadonlySet<string>
   toggle(id: string, enabled: boolean): void
   remove(item: Item, withData: boolean): Promise<boolean>
+  updates: UpdateReport
   refresh(): void
+  refreshAll(): Promise<void>
   attempt: Attempt
 }
 
-export function InstalledScreen({ filter, inventory, loading, busy, toggle, remove, refresh, attempt }: Props) {
+export function InstalledScreen({ filter, inventory, loading, busy, toggle, remove, updates, refresh, refreshAll, attempt }: Props) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
@@ -78,6 +82,7 @@ export function InstalledScreen({ filter, inventory, loading, busy, toggle, remo
                       item={item}
                       selected={item.id === selected}
                       busy={busy.has(item.id)}
+                      badge={updates.statuses[item.id]?.state === 'available' ? '업데이트 있음' : undefined}
                       select={setSelected}
                       toggle={toggle}
                     >
@@ -115,7 +120,7 @@ export function InstalledScreen({ filter, inventory, loading, busy, toggle, remo
         </div>
       </main>
       <aside aria-label="상세">
-        {current ? <Detail key={current.id} item={current} items={items} remove={remove} attempt={attempt} /> : <p className="dim">항목을 고르면 자세한 내용이 여기에 나옵니다.</p>}
+        {current ? <Detail key={current.id} item={current} items={items} status={updates.statuses[current.id]} remove={remove} refreshAll={refreshAll} attempt={attempt} /> : <p className="dim">항목을 고르면 자세한 내용이 여기에 나옵니다.</p>}
       </aside>
     </>
   )
@@ -125,16 +130,18 @@ interface RowProps {
   item: Item
   selected: boolean
   busy: boolean
+  badge?: string
   select(id: string): void
   toggle(id: string, enabled: boolean): void
   children?: React.ReactNode
 }
 
-function Row({ item, selected, busy, select, toggle, children }: RowProps) {
+function Row({ item, selected, busy, badge, select, toggle, children }: RowProps) {
   return (
     <div className={`row${item.enabled ? '' : ' off'}${selected ? ' selected' : ''}`}>
       <button className="pick" aria-pressed={selected} onClick={() => select(item.id)}>
         <b>{item.name}</b>
+        {badge && <em>{badge}</em>}
         {item.description && <span>{item.description}</span>}
       </button>
       {children || <i />}
@@ -158,12 +165,13 @@ function Row({ item, selected, busy, select, toggle, children }: RowProps) {
   )
 }
 
-interface DetailProps extends Pick<Props, 'remove' | 'attempt'> {
+interface DetailProps extends Pick<Props, 'remove' | 'attempt' | 'refreshAll'> {
+  status?: UpdateStatus
   item: Item
   items: Item[]
 }
 
-function Detail({ item, items, remove, attempt }: DetailProps) {
+function Detail({ item, items, status, remove, refreshAll, attempt }: DetailProps) {
   const [asking, setAsking] = useState(false)
   const [withData, setWithData] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -229,6 +237,7 @@ function Detail({ item, items, remove, attempt }: DetailProps) {
           )}
         </div>
       )}
+      {!item.lock && <UpdateSection item={item} status={status} refreshAll={refreshAll} attempt={attempt} />}
       {asking && (
         <Confirm
           title={`${item.name} ${KIND_NAMES[item.kind]}을 삭제할까요?`}
