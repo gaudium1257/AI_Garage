@@ -13,11 +13,12 @@ export interface FakeRepo {
 }
 
 /** 인터넷 대신 메모리의 저장소로 답하는 깃허브. 답을 바꾸려면 `repos`를 고친다. */
-export function fakeGitHub(repos: Record<string, FakeRepo>): { github: GitHub; requests: string[] } {
+export function fakeGitHub(repos: Record<string, FakeRepo>, searched = (_url: string) => Response.json({ total_count: 0, items: [] })): { github: GitHub; requests: string[] } {
   const requests: string[] = []
   const shaOf = (name: string) => repos[name]!.sha ?? 'a'.repeat(40)
   const github = new GitHub(async (url) => {
     requests.push(url)
+    if (url.includes('/search/')) return searched(url)
     const name = /(?:repos|codeload\.github\.com|raw\.githubusercontent\.com)\/([^/]+\/[^/]+)/.exec(url)?.[1] ?? ''
     const repo = repos[name]
     if (!repo) return new Response('', { status: 404 })

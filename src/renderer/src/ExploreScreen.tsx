@@ -1,21 +1,23 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import type { Found, PluginHit } from '../../shared/explore'
+import type { Found, PluginHit, SkillHit } from '../../shared/explore'
 import type { Inspection } from '../../shared/install'
 import type { Attempt } from './App'
 import { InstallFlow } from './InstallFlow'
+import { formatDate } from './view'
 
-const TABS = { plugin: '플러그인', address: '주소로 설치' }
+const TABS = { skill: '스킬', plugin: '플러그인', address: '주소로 설치' }
 type Tab = keyof typeof TABS
 
 interface Props {
   attempt: Attempt
   refreshItems(): Promise<void>
-  /** 이미 설치된 것들의 id */
+  /** 이미 설치된 것들의 id와 출처 주소. 모두 소문자 */
   installed: ReadonlySet<string>
 }
 
 export function ExploreScreen({ attempt, refreshItems, installed }: Props) {
-  const [tab, setTab] = useState<Tab>('plugin')
+  const [tab, setTab] = useState<Tab>('skill')
+  const [pluginSeen, setPluginSeen] = useState(false)
   const [open, setOpen] = useState<Inspection | null>(null)
   /** 내용을 받고 있는 것 */
   const [opening, setOpening] = useState<string | null>(null)
@@ -36,14 +38,23 @@ export function ExploreScreen({ attempt, refreshItems, installed }: Props) {
       <div hidden={open !== null}>
         <div className="tabs" role="group" aria-label="찾을 곳">
           {(Object.keys(TABS) as Tab[]).map((name) => (
-            <button key={name} aria-pressed={tab === name} disabled={opening !== null} onClick={() => setTab(name)}>
+            <button key={name} aria-pressed={tab === name} disabled={opening !== null} onClick={() => {
+                setTab(name)
+                if (name === 'plugin') setPluginSeen(true)
+              }}>
               {TABS[name]}
             </button>
           ))}
         </div>
-        <div hidden={tab !== 'plugin'}>
-          <PluginSearch attempt={attempt} installed={installed} opening={opening} inspect={inspect} />
+        <div hidden={tab !== 'skill'}>
+          <SkillSearch attempt={attempt} installed={installed} opening={opening} inspect={inspect} />
         </div>
+        {/* 목록을 읽는 데 몇 초 걸리므로 탭을 처음 열 때 시작한다. */}
+        {pluginSeen && (
+          <div hidden={tab !== 'plugin'}>
+            <PluginSearch attempt={attempt} installed={installed} opening={opening} inspect={inspect} />
+          </div>
+        )}
         <div hidden={tab !== 'address'}>
           <AddressForm opening={opening} inspect={inspect} />
         </div>
@@ -55,6 +66,40 @@ export function ExploreScreen({ attempt, refreshItems, installed }: Props) {
 interface PartProps {
   opening: string | null
   inspect(what: string, work: () => Promise<Inspection>): Promise<void>
+}
+
+function SkillSearch({ attempt, installed, opening, inspect }: PartProps & Pick<Props, 'attempt' | 'installed'>) {
+  return (
+    <Search<SkillHit>
+      attempt={attempt}
+      label="스킬 검색"
+      placeholder="이름이나 하는 일. 예: superpowers, ppt"
+      about="깃허브 전체에서 별이 많은 순서로 찾습니다. 비워 두고 검색하면 인기 있는 스킬이 나옵니다. 누구나 올릴 수 있으니 설치 전에 계정과 위험 신호를 확인하세요."
+      search={window.garage.searchSkills}
+    >
+      {(hit, hits) => {
+        const address = `${hit.owner}/${hit.repo}`
+        const twins = hits.filter((other) => other.repo.toLowerCase() === hit.repo.toLowerCase()).length > 1
+        return (
+          <Hit
+            key={address}
+            name={hit.repo}
+            description={hit.description}
+            facts={[
+              <b key="owner">계정 {hit.owner}</b>,
+              `별 ${hit.stars.toLocaleString('ko-KR')}개`,
+              `마지막 업데이트 ${formatDate(hit.updatedAt)}`
+            ]}
+            warning={twins ? '이름이 같은 저장소가 있습니다. 계정을 확인하세요.' : undefined}
+            installed={installed.has(hit.url.toLowerCase())}
+            busy={opening === address}
+            disabled={opening !== null}
+            look={() => void inspect(address, () => window.garage.inspect(address))}
+          />
+        )
+      }}
+    </Search>
+  )
 }
 
 function PluginSearch({ attempt, installed, opening, inspect }: PartProps & Pick<Props, 'attempt' | 'installed'>) {
@@ -73,7 +118,7 @@ function PluginSearch({ attempt, installed, opening, inspect }: PartProps & Pick
           name={hit.name}
           description={hit.description}
           facts={[hit.repo && `깃허브 ${hit.repo}`, hit.installs !== undefined && `설치 ${hit.installs.toLocaleString('ko-KR')}회`]}
-          installed={installed.has(`plugin:${hit.id}`)}
+          installed={installed.has(`plugin:${hit.id}`.toLowerCase())}
           busy={opening === hit.id}
           disabled={opening !== null}
           look={() => void inspect(hit.id, () => window.garage.inspectPlugin(hit.id))}
@@ -94,17 +139,23 @@ function AddressForm({ opening, inspect }: PartProps) {
           void inspect('address', () => window.garage.inspect(address))
         }}
       >
-        <input
-          aria-label="깃허브 주소"
-          placeholder="https://github.com/계정/저장소"
+        <textarea
+          rows={3}
+          aria-label="깃허브 주소나 설치 명령"
+          placeholder={'https://github.com/계정/저장소\nnpx skills add 계정/저장소'}
           value={address}
           onChange={(event) => setAddress(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            if (address.trim() && opening === null) event.currentTarget.form?.requestSubmit()
+          }}
         />
         <button className="act main" disabled={!address.trim() || opening !== null}>
           {opening === 'address' ? '받는 중' : '내용 확인'}
         </button>
       </form>
-      <p className="dim">스킬이나 플러그인이 든 깃허브 저장소, 또는 그 안의 폴더 주소를 넣으세요. 확인만으로는 설치되지 않습니다.</p>
+      <p className="dim">깃허브나 skills.sh 주소, 또는 소개 글에 적힌 설치 명령을 그대로 붙여 넣으세요. 어느 저장소인지만 읽고 명령은 실행하지 않습니다. 확인만으로는 설치되지 않습니다.</p>
     </>
   )
 }
@@ -117,7 +168,7 @@ interface SearchProps<T> {
   search(query: string): Promise<Found<T>>
   /** 검색어 없이도 결과를 보여 준다. */
   startNow?: boolean
-  children(hit: T): ReactNode
+  children(hit: T, hits: T[]): ReactNode
 }
 
 function Search<T>({ attempt, label, placeholder, about, search, startNow, children }: SearchProps<T>) {
@@ -144,7 +195,7 @@ function Search<T>({ attempt, label, placeholder, about, search, startNow, child
     <>
       <form className="address" onSubmit={submit}>
         <input aria-label={label} placeholder={placeholder} value={query} onChange={(event) => setQuery(event.target.value)} />
-        <button className="act main" disabled={searching || (!startNow && !query.trim())}>
+        <button className="act main" disabled={searching}>
           {searching ? '찾는 중' : '검색'}
         </button>
       </form>
@@ -157,7 +208,7 @@ function Search<T>({ attempt, label, placeholder, about, search, startNow, child
               ? `${found.total.toLocaleString('ko-KR')}개 중 ${found.hits.length}개를 보여 줍니다. 검색어를 더 넣으면 좁혀집니다.`
               : found.total === 0 ? '찾은 것이 없습니다.' : `${found.total}개를 찾았습니다.`)}
       </p>
-      <ul className="records">{found?.hits.map(children)}</ul>
+      <ul className="records">{found?.hits.map((hit) => children(hit, found.hits))}</ul>
     </>
   )
 }
@@ -165,24 +216,26 @@ function Search<T>({ attempt, label, placeholder, about, search, startNow, child
 interface HitProps {
   name: string
   description: string
-  facts: (string | false | undefined)[]
+  facts: ReactNode[]
+  warning?: string
   installed?: boolean
   busy: boolean
   disabled: boolean
   look(): void
 }
 
-function Hit({ name, description, facts, installed, busy, disabled, look }: HitProps) {
+function Hit({ name, description, facts, warning, installed, busy, disabled, look }: HitProps) {
   return (
     <li>
       <span>
         <b>{name}</b> {installed && <span className="dim">설치됨</span>}
         <span className="block clamp">{description}</span>
         <span className="dim facts">
-          {facts.filter(Boolean).map((fact) => (
-            <span key={String(fact)}>{fact}</span>
+          {facts.filter(Boolean).map((fact, index) => (
+            <span key={index}>{fact}</span>
           ))}
         </span>
+        {warning && <span className="dim block">{warning}</span>}
       </span>
       <button className="act" disabled={disabled} aria-label={`${name} 살펴보기`} onClick={look}>
         {busy ? '받는 중' : '살펴보기'}

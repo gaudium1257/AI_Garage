@@ -357,7 +357,15 @@ dialog h2 {
   max-width: 760px;
   margin-bottom: 8px;
 }
-.address input {
+.address textarea {
+  resize: vertical;
+  font: inherit;
+  color: inherit;
+}
+.address .act {
+  align-self: flex-start;
+}
+.address input, .address textarea {
   flex: 1;
   min-width: 0;
   background: var(--field);

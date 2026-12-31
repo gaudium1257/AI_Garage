@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
-import type { Found, PluginHit } from '../shared/explore'
+import type { Found, PluginHit, SkillHit } from '../shared/explore'
 import type { InstallPreview, InstallResult, Inspection } from '../shared/install'
 import type { Inventory, Item } from '../shared/items'
 import type { Preset, PresetPreview } from '../shared/presets'
@@ -12,6 +12,7 @@ import { History, isSuperseded, publicEntry, type PresetBefore } from './history
 import { PluginSearch } from './explore/plugins'
 import type { GitHub } from './install/github'
 import { Installer } from './install/installer'
+import { parsePasted } from './install/pasted'
 import { SkillRecords } from './install/records'
 import { Updater } from './install/updater'
 import { Presets } from './presets'
@@ -40,7 +41,7 @@ export class Garage {
     private readonly tool: ToolModule,
     private readonly backups: Backups,
     dataFolder: string,
-    github: GitHub,
+    private readonly github: GitHub,
     private readonly isOnline: () => boolean = () => true
   ) {
     this.history = new History(join(dataFolder, 'history.json'))
@@ -114,8 +115,20 @@ export class Garage {
     })
   }
 
-  inspect(address: string): Promise<Inspection> {
-    return this.installer.inspect(address)
+  /** 주소나, 주소가 든 설치 명령을 받는다. */
+  async inspect(text: string): Promise<Inspection> {
+    const { address, pluginId, ...wanted } = parsePasted(text)
+    if (address) return this.installer.inspect(address, wanted)
+    const plugin = await this.plugins.find(pluginId!).catch(() => {
+      throw new Error(`${pluginId} 플러그인이 어느 저장소에 있는지 알 수 없습니다. 함께 안내된 "marketplace add" 명령이나 깃허브 주소도 붙여 넣으세요.`)
+    })
+    return this.installer.open(plugin)
+  }
+
+  /** 깃허브 전체에서 스킬 저장소를 찾는다. */
+  async searchSkills(query: string): Promise<Found<SkillHit>> {
+    // 'skill'이 들어간 저장소만 찾아야 관계없는 것이 덜 섞인다.
+    return this.github.search(`${query} skill`.trim())
   }
 
   searchPlugins(query: string): Promise<Found<PluginHit>> {

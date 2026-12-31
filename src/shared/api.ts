@@ -1,5 +1,5 @@
 import type { BackupEntry, HistoryEntry } from './history'
-import type { Found, PluginHit } from './explore'
+import type { Found, PluginHit, SkillHit } from './explore'
 import type { InstallPreview, InstallResult, Inspection } from './install'
 import type { Inventory } from './items'
 import type { Preset, PresetPreview } from './presets'
@@ -14,8 +14,10 @@ export interface GarageApi {
   list(): Promise<Inventory>
   setEnabled(itemId: string, enabled: boolean): Promise<HistoryEntry | null>
   undo(entryId: string): Promise<void>
-  /** 주소의 내용을 임시 폴더에 받아 설치할 수 있는 것을 찾는다. */
-  inspect(address: string): Promise<Inspection>
+  /** 깃허브 주소나 설치 명령을 받아, 그 저장소를 임시 폴더에 받고 설치할 수 있는 것을 찾는다. */
+  inspect(text: string): Promise<Inspection>
+  /** 깃허브 전체에서 찾는다. 검색어가 없으면 인기 있는 스킬을 보여 준다. */
+  searchSkills(query: string): Promise<Found<SkillHit>>
   /** 등록된 마켓플레이스에서 찾는다. 검색어가 없으면 많이 설치한 순서로 보여 준다. */
   searchPlugins(query: string): Promise<Found<PluginHit>>
   /** 검색에서 고른 플러그인의 내용을 확인한다. */
