@@ -1,0 +1,68 @@
+import type { Item, ItemKind } from '../../shared/items'
+
+export type Filter = 'all' | ItemKind
+
+export const KIND_NAMES: Record<ItemKind, string> = { skill: '스킬', plugin: '플러그인', mcp: 'MCP' }
+
+/** 기획서 6.2의 적용 시점 안내 */
+export const WHEN_APPLIED: Record<ItemKind, string> = {
+  skill: '새 세션부터 적용됩니다.',
+  plugin: '새 세션부터 적용됩니다. 열린 세션에서는 /reload-plugins를 입력하세요.',
+  mcp: '새 세션부터 적용됩니다.'
+}
+
+export interface Group {
+  title: string
+  rows: Row[]
+}
+
+interface Row {
+  item: Item
+  inside: Item[]
+  /** 검색어가 플러그인 안에서 발견되면 찾은 것만 펼쳐 보여 준다. */
+  matchedInside: boolean
+}
+
+/** 플러그인에 든 항목은 그 플러그인 아래에 묶고, 종류를 골랐을 때는 따로 모아 보여 준다. */
+export function groupItems(items: Item[], filter: Filter, query: string): Group[] {
+  const words = query.trim().toLowerCase()
+  const matches = (item: Item) => !words || `${item.name}\n${item.description}`.toLowerCase().includes(words)
+  const row = (item: Item): Row => {
+    const all = items.filter((candidate) => candidate.partOf === item.id)
+    const found = words ? all.filter(matches) : []
+    return { item, inside: found.length > 0 ? found : all, matchedInside: found.length > 0 }
+  }
+  const groups: Group[] = []
+  const locked: Row[] = []
+  for (const kind of Object.keys(KIND_NAMES) as ItemKind[]) {
+    if (filter !== 'all' && filter !== kind) continue
+    const ofKind = items.filter((item) => item.kind === kind)
+    const rows = ofKind
+      .filter((item) => !item.partOf)
+      .map(row)
+      .filter(({ item, matchedInside }) => matches(item) || matchedInside)
+    groups.push({ title: KIND_NAMES[kind], rows: rows.filter(({ item }) => !item.lock) })
+    locked.push(...rows.filter(({ item }) => item.lock))
+    if (filter === kind) {
+      const inside = ofKind.filter((item) => item.partOf && matches(item))
+      groups.push({
+        title: `플러그인에 들어 있는 ${KIND_NAMES[kind]}`,
+        rows: inside.map((item) => ({ item, inside: [], matchedInside: false }))
+      })
+    }
+  }
+  // 바꿀 수 없는 것이 많아도 바꿀 수 있는 것을 밀어내지 않게 맨 아래에 모은다.
+  groups.push({ title: '보기만 할 수 있는 것', rows: locked })
+  return groups.filter((group) => group.rows.length > 0)
+}
+
+/** 스위치 하나를 바꾼 결과. 플러그인이면 그 안의 항목도 함께 바뀐다. */
+export function withEnabled(items: Item[], id: string, enabled: boolean): Item[] {
+  return items.map((item) => (item.id === id || item.partOf === id ? { ...item, enabled } : item))
+}
+
+export const stateName = (enabled: boolean): string => (enabled ? '켜짐' : '꺼짐')
+
+export function formatTime(iso: string): string {
+  return new Date(iso).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
+}

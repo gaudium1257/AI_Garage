@@ -1,10 +1,146 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Inventory } from '../../shared/items'
+import { HistoryScreen } from './HistoryScreen'
+import { InstalledScreen } from './InstalledScreen'
+import { SettingsScreen } from './SettingsScreen'
+import { KIND_NAMES, WHEN_APPLIED, stateName, withEnabled, type Filter } from './view'
 
-/** 디자인을 고르기 전까지 쓰는 임시 화면 */
-export function App() {
-  const [version, setVersion] = useState('')
-  useEffect(() => {
-    void window.garage.appVersion().then(setVersion)
-  }, [])
-  return <h1>AI Garage {version}</h1>
+type Screen = Filter | 'history' | 'settings'
+
+export interface Notice {
+  text: string
+  error?: boolean
+  undoId?: string
 }
+
+const READ_SKILL_NOTICE = 'readSkillNoticeShown'
+
+export function App() {
+  const [screen, setScreen] = useState<Screen>('all')
+  const [inventory, setInventory] = useState<Inventory | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
+  const [notice, setNotice] = useState<Notice | null>(null)
+
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    try {
+      setInventory(await window.garage.list())
+    } catch (error) {
+      setNotice({ text: messageOf(error), error: true })
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => void refresh(), [refresh])
+
+  /** 실패하면 이유를 보여 주고 false를 돌려준다. */
+  const attempt = useCallback(async (work: () => Promise<Notice | null | void>): Promise<boolean> => {
+    try {
+      const result = await work()
+      if (result) setNotice(result)
+      return true
+    } catch (error) {
+      setNotice({ text: messageOf(error), error: true })
+      return false
+    }
+  }, [])
+
+  async function toggle(id: string, enabled: boolean) {
+    const item = inventory?.items.find((candidate) => candidate.id === id)
+    if (!item || busy.has(id)) return
+    const show = (value: boolean) =>
+      setInventory((now) => now && { ...now, items: withEnabled(now.items, id, value) })
+    setBusy((now) => new Set(now).add(id))
+    show(enabled)
+    const done = await attempt(async () => {
+      const entry = await window.garage.setEnabled(id, enabled)
+      let text = `${item.name}: ${stateName(enabled)}. ${WHEN_APPLIED[item.kind]}`
+      if (item.kind === 'skill' && !enabled && !localStorage.getItem(READ_SKILL_NOTICE)) {
+        localStorage.setItem(READ_SKILL_NOTICE, '1')
+        text += ' 클로드가 이미 읽은 스킬은 그 대화에 내용이 남습니다.'
+      }
+      return { text, undoId: entry?.id }
+    })
+    if (!done) show(!enabled)
+    setBusy((now) => new Set([...now].filter((other) => other !== id)))
+  }
+
+  async function undo(entryId: string) {
+    setNotice(null)
+    await attempt(async () => {
+      await window.garage.undo(entryId)
+      await refresh()
+      return { text: '원래대로 되돌렸습니다. 새 세션부터 적용됩니다.' }
+    })
+  }
+
+  const count = (filter: Filter) =>
+    inventory?.items.filter((item) => filter === 'all' || item.kind === filter).length ?? ''
+  const menu = (name: Screen, label: string, extra?: { child?: boolean; count?: number | string }) => (
+    <button
+      className={extra?.child ? 'child' : undefined}
+      aria-current={screen === name ? 'page' : undefined}
+      onClick={() => setScreen(name)}
+    >
+      <span>{label}</span>
+      {extra && <span className="dim">{extra.count}</span>}
+    </button>
+  )
+
+  return (
+    <div className="app">
+      <nav aria-label="메뉴">
+        <h1>AI Garage</h1>
+        {menu('all', '설치됨', { count: count('all') })}
+        {(['skill', 'plugin', 'mcp'] as const).map((kind) => (
+          <span key={kind} className="contents">
+            {menu(kind, KIND_NAMES[kind], { child: true, count: count(kind) })}
+          </span>
+        ))}
+        <hr />
+        {menu('history', '기록')}
+        {menu('settings', '설정')}
+      </nav>
+      {screen === 'history' ? (
+        <HistoryScreen undo={undo} attempt={attempt} refreshItems={refresh} />
+      ) : screen === 'settings' ? (
+        <SettingsScreen attempt={attempt} />
+      ) : (
+        <InstalledScreen
+          filter={screen}
+          inventory={inventory}
+          loading={loading}
+          busy={busy}
+          toggle={toggle}
+          refresh={refresh}
+          attempt={attempt}
+        />
+      )}
+      {notice && <Toast notice={notice} close={() => setNotice(null)} undo={undo} />}
+    </div>
+  )
+}
+
+function Toast({ notice, close, undo }: { notice: Notice; close: () => void; undo: (id: string) => void }) {
+  const closeRef = useRef(close)
+  closeRef.current = close
+  useEffect(() => {
+    // 오류는 읽고 직접 닫을 때까지 남긴다.
+    if (notice.error) return
+    const timer = setTimeout(() => closeRef.current(), 10_000)
+    return () => clearTimeout(timer)
+  }, [notice])
+  return (
+    <div className={notice.error ? 'toast error' : 'toast'} role={notice.error ? 'alert' : 'status'}>
+      <span>{notice.text}</span>
+      {notice.undoId && <button onClick={() => undo(notice.undoId!)}>되돌리기</button>}
+      <button onClick={close}>닫기</button>
+    </div>
+  )
+}
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+export type Attempt = (work: () => Promise<Notice | null | void>) => Promise<boolean>

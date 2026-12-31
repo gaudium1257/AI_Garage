@@ -15,14 +15,20 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
     listBackups: () => garage.listBackups(),
     restoreBackup: (backupId) => garage.restoreBackup(text(backupId)),
     openItemFolder: async (itemId) => {
-      const folder = garage.folderOf(text(itemId))
+      const folder = garage.shownItem(text(itemId))?.folder
       if (!folder) throw new Error('열 수 있는 폴더가 없습니다.')
       await open(folder)
     },
     openBackupFolder: async () => {
       await mkdir(backupFolder, { recursive: true })
       await open(backupFolder)
-    }
+    },
+    openItemSource: async (itemId) => {
+      const source = garage.shownItem(text(itemId))?.source
+      if (!source?.startsWith('https://')) throw new Error('열 수 있는 출처 주소가 없습니다.')
+      await shell.openExternal(source)
+    },
+    openConnectorPage: () => shell.openExternal('https://claude.ai/customize/connectors')
   }
   for (const [name, handler] of Object.entries(handlers)) {
     ipcMain.handle(name, async (_event, ...args: unknown[]): Promise<Reply> => {

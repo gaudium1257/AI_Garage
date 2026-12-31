@@ -12,6 +12,9 @@ export interface GarageApi {
   restoreBackup(backupId: string): Promise<void>
   openItemFolder(itemId: string): Promise<void>
   openBackupFolder(): Promise<void>
+  /** 항목의 출처를 기본 브라우저로 연다. */
+  openItemSource(itemId: string): Promise<void>
+  openConnectorPage(): Promise<void>
 }
 
 /** 오류 문구가 전달 과정에서 바뀌지 않도록 결과로 감싸 보낸다. */
