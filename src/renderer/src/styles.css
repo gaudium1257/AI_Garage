@@ -1,18 +1,30 @@
-/* 색은 여기 변수로만 정한다. 세부 디자인 시스템은 개발이 끝난 뒤 정리한다. */
+/* 색은 여기 변수로만 정한다. 디자인의 뜻과 규칙은 docs/디자인.md에 있다. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fff, #212126);
-  --ink: light-dark(#1b1b1f, #efeff3);
-  --dim: light-dark(#62626b, #a5a5b0);
-  --line: light-dark(#e2e2e8, #393941);
-  --field: light-dark(#fff, #2a2a31);
-  --focus: light-dark(#1b1b1f, #fff);
-  --note-bg: light-dark(#e8e4ff, #3b3366);
-  --note: light-dark(#43309b, #dcd4ff);
+  /* 판유리를 자른 면에서 보이는 초록과, 그 유리가 놓인 맑은 바탕 */
+  --bg: light-dark(#fbfdfc, #111817);
+  --ink: light-dark(#13201e, #e9f2ef);
+  --dim: light-dark(#53635e, #9fb1ac);
+  --line: light-dark(#d5e0dc, #2b3a37);
+  --field: light-dark(#fff, #18211f);
+  --focus: light-dark(#13201e, #fff);
+  --note-bg: light-dark(#e0f0eb, #17332e);
+  --note: light-dark(#0a4f48, #bdebe0);
   --danger: light-dark(#b3261e, #ffb0a8);
-  --side: light-dark(#f3f3f7, #19191d);
-  --accent: light-dark(#5b45c9, #a493ff);
-  --selected: light-dark(#ebe8fb, #332e52);
+  --side: light-dark(#eef4f2, #0b1110);
+  --accent: light-dark(#0b625a, #7fd6c6);
+  --selected: light-dark(#e3efec, #1b2c29);
+  /* 빛을 나눈 네 색. 종류를 글 없이도 구별하게 한다. */
+  --skill: light-dark(#1296d2, #38b4ec);
+  --plugin: light-dark(#d47a00, #ffac33);
+  --mcp: light-dark(#d7346c, #ff6d9b);
+  --cli: light-dark(#4f9a0c, #8ed04a);
+  /* 유리: 위에서 고르게 비추는 빛, 바닥의 부드러운 그림자 */
+  --glass: light-dark(rgb(255 255 255 / 30%), rgb(255 255 255 / 9%));
+  --glass-edge: light-dark(rgb(11 60 54 / 34%), rgb(222 255 247 / 38%));
+  --glass-shine: light-dark(rgb(255 255 255 / 95%), rgb(255 255 255 / 45%));
+  --glass-shadow: light-dark(rgb(11 60 54 / 20%), rgb(0 0 0 / 55%));
+  --quick: 200ms cubic-bezier(0.3, 0, 0.1, 1);
 }
 
 * {
@@ -22,7 +34,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 14px/1.5 'Segoe UI Variable Text', 'Segoe UI', 'Malgun Gothic', sans-serif;
+  font: 15px/1.5 'Segoe UI Variable Text', 'Segoe UI', 'Malgun Gothic', sans-serif;
   word-break: keep-all;
 }
 h1, h2, p, dl, dd, ul {
@@ -59,6 +71,7 @@ button:disabled {
   grid-template: minmax(0, 1fr) / 190px minmax(0, 1fr) clamp(250px, 28vw, 380px);
 }
 nav {
+  position: relative;
   background: var(--side);
   padding: 16px 10px;
   display: flex;
@@ -66,26 +79,30 @@ nav {
   gap: 2px;
 }
 nav h1 {
-  font-size: 16px;
-  padding: 0 12px 14px;
+  position: relative;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  padding: 0 12px 12px;
 }
 nav button {
   border: 0;
   background: none;
   text-align: left;
-  padding: 7px 12px;
-  border-radius: 6px;
+  padding: 6px 14px;
+  border-radius: 99px;
   display: flex;
   justify-content: space-between;
 }
 nav button.child {
-  padding-left: 26px;
+  position: relative;
+  padding-left: 30px;
 }
 nav button:hover, .row:hover {
   background: color-mix(in srgb, var(--selected) 45%, transparent);
 }
 nav button[aria-current] {
-  background: var(--selected);
+  background: none;
   font-weight: 600;
 }
 nav hr {
@@ -123,14 +140,16 @@ main.wide > * + h2 {
   min-width: 0;
   background: var(--field);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 10px;
   padding: 7px 12px;
 }
 .act {
   border: 1px solid var(--line);
   background: var(--field);
-  border-radius: 6px;
-  padding: 7px 14px;
+  border-radius: 99px;
+  padding: 6px 16px;
+  box-shadow: inset 0 1px 0 var(--glass-shine), inset 0 -2px 3px -2px var(--glass-edge), 0 2px 5px -2px var(--glass-shadow);
+  transition: transform var(--quick);
   white-space: nowrap;
 }
 .act.danger {
@@ -157,10 +176,37 @@ main.wide > * + h2 {
   padding: 0 10px 90px;
 }
 .list h2 {
-  font-size: 13px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  container-type: scroll-state;
+  font-size: 14px;
   color: var(--dim);
   font-weight: 600;
-  padding: 12px 10px 4px;
+  margin: 8px 0 2px;
+  padding: 5px 14px 5px 10px;
+}
+/* 구역 이름이 위에 붙어 있는 동안만 유리가 되고, 목록이 그 아래로 지나간다. */
+.list h2::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 99px;
+  opacity: 0;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(7px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 2px 1px -1px var(--glass-shine), 0 5px 12px -4px var(--glass-shadow);
+  transition: opacity var(--quick);
+}
+@container scroll-state(stuck: top) {
+  .list h2::before {
+    opacity: 1;
+  }
+}
+/* 범위 안내가 위에 붙어 있으면 자리를 다투지 않는다. */
+.list:has(.scope-now) h2 {
+  position: static;
 }
 .row {
   display: grid;
@@ -168,7 +214,7 @@ main.wide > * + h2 {
   gap: 12px;
   align-items: center;
   padding: 7px 10px;
-  border-radius: 7px;
+  border-radius: 12px;
 }
 .row.selected {
   background: var(--selected);
@@ -190,7 +236,6 @@ main.wide > * + h2 {
 .pick span {
   display: block;
   color: var(--dim);
-  font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -204,32 +249,63 @@ main.wide > * + h2 {
   border-left: 1px solid var(--line);
   padding-left: 6px;
 }
+/* 스위치는 빛의 길 옆에 놓인 유리다. 켜면 길 위로 들어와 빛을 꺾는다. */
+[data-kind='skill'] { --kind: var(--skill); }
+[data-kind='plugin'] { --kind: var(--plugin); }
+[data-kind='mcp'] { --kind: var(--mcp); }
+[data-kind='cli'] { --kind: var(--cli); }
+.row {
+  position: relative;
+}
+.row:has(> .switch)::before, .switch::after {
+  --beam: linear-gradient(90deg, color-mix(in srgb, var(--kind, var(--accent)) 45%, var(--bg)) 0 3px, var(--kind, var(--accent)) 3px 7px, color-mix(in srgb, var(--kind, var(--accent)) 70%, var(--ink)) 7px);
+}
+.row:has(> .switch)::before {
+  content: '';
+  position: absolute;
+  right: 24px;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  background: var(--beam);
+}
 .switch {
+  position: relative;
   border: 0;
   background: none;
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
   padding: 4px;
   font-size: 13px;
-  border-radius: 6px;
+  border-radius: 99px;
   white-space: nowrap;
 }
 .switch::after {
   content: '';
-  width: 38px;
-  height: 20px;
-  border-radius: 10px;
+  width: 50px;
+  height: 30px;
+  border-radius: 15px;
   border: 1.5px solid var(--dim);
-  background: radial-gradient(circle at 9px 50%, var(--dim) 5px, transparent 5.6px);
+  background: var(--beam) no-repeat right 8.5px center / 9px 100%, var(--field);
 }
 .switch[aria-checked='true']::after {
-  border-color: var(--accent);
-  background: radial-gradient(circle at 26px 50%, var(--bg) 6px, transparent 6.6px) var(--accent);
+  border-color: color-mix(in srgb, var(--kind, var(--accent)) 60%, var(--ink));
+}
+.switch::before {
+  content: '';
+  position: absolute;
+  right: 26px;
+  top: calc(50% - 13px);
+  z-index: 1;
+  transition: transform 260ms cubic-bezier(0.3, 0, 0.1, 1);
+}
+.switch[aria-checked='true']::before {
+  transform: translateX(20px);
+  background: color-mix(in srgb, var(--kind, var(--accent)) 16%, transparent);
 }
 .switch[aria-busy='true'] {
   cursor: progress;
-  opacity: 0.65;
 }
 .empty {
   padding: 40px 20px;
@@ -243,7 +319,7 @@ main.wide > * + h2 {
 .problem {
   background: var(--note-bg);
   color: var(--note);
-  border-radius: 6px;
+  border-radius: 10px;
   padding: 8px 12px;
   margin-bottom: 6px;
   overflow-wrap: anywhere;
@@ -302,7 +378,7 @@ dd {
 
 dialog {
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 20px;
   background: var(--bg);
   color: var(--ink);
   width: min(460px, 90vw);
@@ -325,8 +401,8 @@ dialog h2 {
   max-width: min(680px, calc(100vw - 40px));
   background: var(--ink);
   color: var(--bg);
-  border-radius: 8px;
-  padding: 10px 14px 10px 18px;
+  border-radius: 20px;
+  padding: 10px 18px 10px 20px;
   display: flex;
   gap: 16px;
   align-items: center;
@@ -370,7 +446,7 @@ dialog h2 {
   min-width: 0;
   background: var(--field);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 10px;
   padding: 7px 12px;
 }
 .repo {
@@ -412,7 +488,7 @@ summary {
 pre {
   background: var(--side);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 10px;
   padding: 10px 12px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -439,10 +515,11 @@ dialog p {
 .pick em {
   font-style: normal;
   font-size: 12px;
-  border-radius: 4px;
-  padding: 1px 7px;
+  border-radius: 99px;
+  padding: 1px 9px;
   margin-left: 8px;
-  background: var(--note-bg);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--note) 45%, transparent);
   color: var(--note);
 }
 .link-source {
@@ -455,7 +532,7 @@ dialog p {
   width: 100%;
   background: var(--field);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 10px;
   padding: 7px 10px;
 }
 dialog .scroll {
@@ -474,7 +551,7 @@ select {
   color: inherit;
   background: var(--field);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 10px;
   padding: 3px 6px;
 }
 .problem .buttons {
@@ -509,6 +586,7 @@ select {
   display: none !important;
 }
 .tabs {
+  position: relative;
   display: flex;
   gap: 4px;
   margin: 6px 0 14px;
@@ -516,11 +594,10 @@ select {
 .tabs button {
   border: 0;
   background: none;
-  border-radius: 6px;
-  padding: 6px 14px;
+  border-radius: 99px;
+  padding: 6px 16px;
 }
 .tabs button[aria-pressed='true'] {
-  background: var(--selected);
   font-weight: 600;
 }
 .found {
@@ -564,7 +641,7 @@ legend {
 .field input, .field select {
   background: var(--field);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 10px;
   padding: 7px 10px;
 }
 .field > .dim {
@@ -593,4 +670,112 @@ aside h3 {
 .needs em {
   font-style: normal;
   color: var(--note);
+}
+
+/* 유리 조각 */
+.defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.glass, .switch::before {
+  background: var(--glass);
+  box-shadow:
+    inset 0 0 0 1px var(--glass-edge),
+    inset 0 2px 1.5px -0.5px var(--glass-shine),
+    inset 0 -3px 4px -2px var(--glass-edge),
+    0 1px 2px var(--glass-shadow),
+    0 6px 10px -3px var(--glass-shadow);
+}
+.disc, .switch::before {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  backdrop-filter: url('#lens-disc');
+}
+.mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 99px;
+  background: linear-gradient(var(--glass), transparent 40%);
+  pointer-events: none;
+  transition: transform var(--quick);
+}
+/* 테두리에 비친 무지개빛 */
+.glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(from 210deg, transparent, var(--skill), transparent 24%, transparent 50%, var(--plugin), var(--mcp), transparent 78%);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0.55;
+}
+/* 이름 옆의 표시: 네 색으로 나뉜 빛과 그 위의 유리. 앱 아이콘과 같다. */
+nav h1::after {
+  content: '';
+  position: absolute;
+  left: 126px;
+  top: -16px;
+  height: 58px;
+  width: 16px;
+  background: linear-gradient(90deg, var(--skill) 25%, var(--plugin) 25% 50%, var(--mcp) 50% 75%, var(--cli) 75%);
+}
+nav h1 .disc {
+  position: absolute;
+  z-index: 1;
+  left: 121px;
+  top: 2px;
+}
+/* 읽는 동안 이름 위를 훑는다. */
+nav h1.reading .disc {
+  animation: scan 5s ease-in-out infinite;
+}
+@keyframes scan {
+  0%, 100% { transform: none; }
+  50% { transform: translateX(-112px); }
+}
+/* 바꾸는 동안 빛의 길을 드나든다. */
+.switch[aria-busy='true']::before {
+  animation: cross 5s ease-in-out infinite;
+}
+@keyframes cross {
+  50% { transform: translateX(10px); }
+}
+/* 고른 항목의 유리는 잠시 천천히 움직이며 굴절을 보여 준다. 계속 돌지는 않는다. */
+.row.selected .switch:not([aria-busy='true'])::before {
+  animation: drift 5s ease-in-out 3;
+}
+@keyframes drift {
+  35% { translate: -4px; }
+  70% { translate: 1px; }
+}
+nav button[data-kind]::before, .kind::before {
+  content: '';
+  background: linear-gradient(90deg, color-mix(in srgb, var(--kind) 45%, var(--bg)) 30%, var(--kind) 30%);
+}
+nav button[data-kind]::before {
+  position: absolute;
+  left: 12px;
+  top: -1px;
+  bottom: -1px;
+  width: 7px;
+}
+.kind::before {
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  margin-right: 8px;
+  vertical-align: -2px;
+}
+.act:active:not(:disabled) {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
