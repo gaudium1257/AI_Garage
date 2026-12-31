@@ -1,5 +1,5 @@
 import type { BackupEntry, HistoryEntry } from './history'
-import type { CliReport } from './clis'
+import type { CliAction, CliReport, Package } from './clis'
 import type { Found, McpHit, McpPreview, McpRequest, PluginHit, SkillHit } from './explore'
 import type { InstallPreview, InstallResult, Inspection } from './install'
 import type { Inventory } from './items'
@@ -49,6 +49,12 @@ export interface GarageApi {
   remove(itemId: string, withData: boolean): Promise<void>
   /** 설치된 CLI와, 스킬마다 필요한 것. `quick`이면 설치한 방법은 확인하지 않고 빨리 답한다. */
   listClis(quick: boolean): Promise<CliReport>
+  /** 사용자가 확인한 패키지를 `winget`이나 `npm`으로 설치하거나 지운다. 몇 분 걸릴 수 있다. 돌려주는 글은 더 알려 줄 것 */
+  changeCli(command: string, action: CliAction, shown: Package): Promise<string>
+  /** 목록에 더하기만 하고 설치하지 않는다. */
+  addCli(command: string, target: Package): Promise<void>
+  /** 직접 추가한 것을 목록에서 뺀다. 프로그램은 지우지 않는다. */
+  dropCli(command: string): Promise<void>
   /** 스킬에 필요한 것의 추정을 고친다. */
   setNeed(itemId: string, name: string, needed: boolean): Promise<CliReport['needs']>
   listTrash(): Promise<TrashEntry[]>

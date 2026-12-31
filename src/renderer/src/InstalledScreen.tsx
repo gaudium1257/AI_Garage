@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import type { CliReport, Need } from '../../shared/clis'
+import type { Cli, CliReport, Need } from '../../shared/clis'
 import type { Inventory, Item } from '../../shared/items'
 import type { Choice, Project, ProjectState } from '../../shared/projects'
 import { NATURES, type Summary, type SummaryReport } from '../../shared/summary'
@@ -24,6 +24,9 @@ interface Props {
   /** 아직 읽지 못했으면 없다. */
   needs?: CliReport['needs']
   setNeeds(needs: CliReport['needs']): void
+  clis: Cli[]
+  changingCli: string | null
+  askInstall(cli: Cli): void
   projects: Project[]
   project: ProjectState | null
   chooseScope(path: string | null): void
@@ -217,6 +220,9 @@ export function InstalledScreen(props: Props) {
             setSummaries={setSummaries}
             needs={props.needs && (props.needs[current.id] ?? [])}
             setNeeds={props.setNeeds}
+            clis={props.clis}
+            changingCli={props.changingCli}
+            askInstall={props.askInstall}
             project={project}
             remove={remove}
             refreshAll={refreshAll}
@@ -273,7 +279,7 @@ function Row({ item, selected, busy, summary, badges, select, toggle, picker, ch
   )
 }
 
-interface DetailProps extends Pick<Props, 'remove' | 'attempt' | 'refreshAll' | 'setSummaries' | 'setNeeds' | 'project'> {
+interface DetailProps extends Pick<Props, 'remove' | 'attempt' | 'refreshAll' | 'setSummaries' | 'setNeeds' | 'clis' | 'changingCli' | 'askInstall' | 'project'> {
   needs?: Need[]
   summary?: Summary
   status?: UpdateStatus
@@ -281,7 +287,7 @@ interface DetailProps extends Pick<Props, 'remove' | 'attempt' | 'refreshAll' | 
   items: Item[]
 }
 
-function Detail({ item, items, status, summary, setSummaries, needs, setNeeds, project, remove, refreshAll, attempt }: DetailProps) {
+function Detail({ item, items, status, summary, setSummaries, needs, setNeeds, clis, changingCli, askInstall, project, remove, refreshAll, attempt }: DetailProps) {
   const [asking, setAsking] = useState(false)
   const [withData, setWithData] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -366,7 +372,7 @@ function Detail({ item, items, status, summary, setSummaries, needs, setNeeds, p
           </>
         )}
       </dl>
-      {item.kind === 'skill' && needs && <NeedsSection item={item} needs={needs} setNeeds={setNeeds} attempt={attempt} />}
+      {item.kind === 'skill' && needs && <NeedsSection item={item} needs={needs} setNeeds={setNeeds} clis={clis} changing={changingCli} askInstall={askInstall} attempt={attempt} />}
       {(item.folder || (item.kind === 'mcp' && !item.lock && !project)) && (
         <div className="buttons">
           {item.folder && (

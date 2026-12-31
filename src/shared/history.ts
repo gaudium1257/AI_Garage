@@ -6,7 +6,7 @@ export interface HistoryEntry {
   id: string
   at: string
   itemId: string
-  kind: ItemKind | 'preset'
+  kind: ItemKind | 'preset' | 'cli'
   name: string
   action: HistoryAction
   /** 한 프로젝트에서만 바꿨으면 그 폴더 */

@@ -1,39 +1,126 @@
-import type { Cli, CliReport, Need } from '../../shared/clis'
+import type { Cli, CliAction, CliReport, Need, Package } from '../../shared/clis'
 import type { Item } from '../../shared/items'
 import { KNOWN, knownCli, mainName } from './catalog'
-import { installedPackages, type InstalledPackage } from './managers'
+import { change, checkPackage, installedPackages, type InstalledPackage } from './managers'
 import { checkCommand, Needs } from './needs'
+import { atomicWrite } from '../safety/atomic-write'
+import { isObject, readConfig, type JsonObject } from '../safety/config-file'
 import type { Programs } from './programs'
+
+type Listed = Awaited<ReturnType<typeof installedPackages>>
 
 /** 터미널 프로그램의 목록. AI 도구의 설정과는 관계없다. */
 export class Clis {
   private readonly needs: Needs
+  private changing = false
+  /** 마지막으로 읽은 패키지 목록. 설치하거나 지우면 버린다. */
+  private listed?: Listed
+  private listing?: Promise<Listed>
 
   constructor(
-    file: string,
+    needsFile: string,
+    /** 직접 추가한 것의 목록 */
+    private readonly file: string,
     private readonly programs: Programs
   ) {
-    this.needs = new Needs(file, programs)
+    this.needs = new Needs(needsFile, programs)
   }
 
   needsOf(items: Item[]): Promise<Record<string, Need[]>> {
     return this.needs.of(items)
   }
 
-  /** `quick`이면 몇 초 걸리는 `winget`과 `npm`을 묻지 않는다. */
+  /** `quick`이면 몇 초 걸리는 `winget`과 `npm`에 새로 묻지 않고, 읽어 둔 것이 있으면 쓴다. */
   async report(items: Item[], quick: boolean): Promise<CliReport> {
-    const [needs, { packages, problems }] = await Promise.all([this.needs.of(items), quick ? { packages: [], problems: [] } : installedPackages(this.programs)])
+    const [needs, listed] = await Promise.all([this.needs.of(items), quick ? this.listed : this.readPackages()])
+    const { packages, problems } = listed ?? { packages: [], problems: [] }
     const used = Object.values(needs).flat().filter((need) => need.kind === 'cli').map((need) => need.name)
-    const names = [...new Set([...KNOWN.filter((one) => one.main).map((one) => one.command), ...used.sort()])]
-    return { clis: await Promise.all(names.map((name) => this.look(name, packages))), needs, problems, complete: !quick }
+    const added = await this.added()
+    const names = [...new Set([...KNOWN.filter((one) => one.main).map((one) => one.command), ...Object.keys(added), ...used.sort()])]
+    return { clis: await Promise.all(names.map((name) => this.look(name, packages, added[name]))), needs, problems, complete: listed !== undefined }
+  }
+
+  /** 겹쳐 물으면 한 번만 읽는다. */
+  private readPackages(): Promise<Listed> {
+    const listing = this.listing ?? installedPackages(this.programs)
+    this.listing = listing
+    return listing.then((listed) => {
+      // 읽는 사이에 무언가를 설치하거나 지웠으면 남겨 두지 않는다.
+      if (this.listing === listing) {
+        this.listed = listed
+        this.listing = undefined
+      }
+      return listed
+    })
   }
 
   setNeed(itemId: string, name: string, needed: boolean): Promise<void> {
     return this.needs.set(itemId, needed ? mainName(checkCommand(name)) : name, needed)
   }
 
-  private async look(command: string, packages: InstalledPackage[]): Promise<Cli> {
-    const known = knownCli(command)
+  /** 사용자가 확인한 패키지(`shown`)를 설치하거나 지우고, 명령어가 생겼는지 본다. 돌려주는 글은 더 알려 줄 것 */
+  async change(command: string, action: CliAction, shown: Package): Promise<string> {
+    if (this.changing) throw new Error('다른 프로그램을 설치하거나 삭제하는 중입니다. 끝난 뒤에 다시 누르세요.')
+    this.changing = true
+    try {
+      // 지울 것은 어떻게 설치했는지 알아야 하지만, 설치할 때는 명령어가 없는 것만 보면 된다.
+      const { packages } = action === 'remove' ? (this.listed ?? (await this.readPackages())) : { packages: [] }
+      const extra = (await this.added())[command]
+      const now = await this.look(command, packages, extra)
+      if (action === 'install' && now.installed) throw new Error(`${command}은(는) 이미 설치되어 있습니다. 목록을 새로 고치세요.`)
+      if (action === 'remove' && command === 'claude') throw new Error('AI Garage가 설정을 바꿀 때 쓰는 프로그램이라 여기서 지우지 않습니다.')
+      if (!now.package || (action === 'remove' && !now.managed)) {
+        throw new Error(action === 'install' ? `${command}의 설치 방법을 모릅니다. 직접 추가에서 패키지 이름을 알려 주세요.` : 'winget이나 npm으로 설치한 것이 아니라서 앱에서 지울 수 없습니다.')
+      }
+      if (now.package.manager !== shown.manager || now.package.id !== shown.id) {
+        throw new Error('확인한 뒤에 설치 방법이 바뀌었습니다. 목록을 새로 고치고 다시 누르세요.')
+      }
+      try {
+        await change(this.programs, action, now.package)
+      } finally {
+        this.listed = this.listing = undefined
+      }
+      await this.programs.refresh()
+      const path = await this.programs.find(command)
+      if (action === 'install') return path ? '' : 'PC를 다시 시작하면 명령어를 쓸 수 있습니다.'
+      return path ? '다른 방법으로 설치한 것이 남아 있어 명령어는 계속 쓸 수 있습니다.' : ''
+    } finally {
+      this.changing = false
+    }
+  }
+
+  /** 목록에 없는 프로그램을 더한다. 설치하지는 않는다. */
+  async add(name: string, target: Package): Promise<void> {
+    const command = checkCommand(name)
+    if (knownCli(command)) throw new Error(`${mainName(command)}은(는) 이미 목록에 있는 프로그램입니다.`)
+    const wanted = { manager: target.manager, id: target.id.trim() }
+    await checkPackage(this.programs, wanted)
+    await this.save({ ...(await this.added()), [command]: wanted })
+  }
+
+  /** 직접 추가한 것을 목록에서 뺀다. 프로그램은 지우지 않는다. */
+  async drop(command: string): Promise<void> {
+    const { [command]: _dropped, ...rest } = await this.added()
+    await this.save(rest)
+  }
+
+  private save(added: Record<string, Package>): Promise<void> {
+    return atomicWrite(this.file, JSON.stringify(added, null, 2) + '\n')
+  }
+
+  private async added(): Promise<Record<string, Package>> {
+    const data = await readConfig(this.file).catch((): JsonObject => ({}))
+    return Object.fromEntries(
+      Object.entries(data).flatMap(([command, one]) =>
+        isObject(one) && (one['manager'] === 'winget' || one['manager'] === 'npm') && typeof one['id'] === 'string'
+          ? [[command, { manager: one['manager'], id: one['id'] }]]
+          : []
+      )
+    )
+  }
+
+  private async look(command: string, packages: InstalledPackage[], added?: Package): Promise<Cli> {
+    const known = knownCli(command) ?? (added && { command, about: '', packages: [added], installedAs: undefined, main: false, version: null })
     const path = await this.programs.find(command)
     // 아는 프로그램만 실행한다. 모르는 것은 버전을 묻는 인자를 받지 않고 창을 열 수도 있다.
     const version = path && known && known.version !== null ? await this.versionOf(path, known.version ?? '--version') : undefined
@@ -46,13 +133,19 @@ export class Clis {
     return {
       command,
       about: known?.about ?? '',
-      group: known?.main ? 'main' : 'used',
+      group: known?.main ? 'main' : added ? 'added' : 'used',
       installed,
       version: version ?? own?.version,
       path,
-      package: own ? { manager: own.manager, id: own.id } : installed ? undefined : known?.packages[0],
+      package: own ? { manager: own.manager, id: own.id } : installed ? undefined : await this.installable(known?.packages ?? []),
       managed: own !== undefined
     }
+  }
+
+  /** 이 PC에 있는 것으로 설치할 수 있는 방법을 먼저 고른다. */
+  private async installable(packages: Package[]): Promise<Package | undefined> {
+    for (const one of packages) if (await this.programs.find(one.manager)) return one
+    return packages[0]
   }
 
   private async versionOf(path: string, argument: string): Promise<string | undefined> {

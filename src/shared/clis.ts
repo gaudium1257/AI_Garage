@@ -5,12 +5,21 @@ export interface Package {
   id: string
 }
 
+export type CliAction = 'install' | 'remove'
+
+/** 실행할 명령의 인자. 확인 화면에 보여 주는 것과 실제로 실행하는 것이 같도록 한곳에서 만든다. */
+export function argumentsOf(action: CliAction, { manager, id }: Package): string[] {
+  if (manager === 'npm') return [action === 'install' ? 'install' : 'uninstall', '--global', id]
+  const agree = action === 'install' ? ['--accept-package-agreements'] : []
+  return [action === 'install' ? 'install' : 'uninstall', '--id', id, '--exact', '--source', 'winget', '--accept-source-agreements', ...agree, '--disable-interactivity']
+}
+
 /** 터미널에서 명령어로 쓰는 프로그램 */
 export interface Cli {
   command: string
   /** 이것이 있으면 클로드가 할 수 있는 일 */
   about: string
-  group: 'main' | 'used'
+  group: 'main' | 'used' | 'added'
   installed: boolean
   version?: string
   path?: string
