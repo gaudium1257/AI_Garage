@@ -1,12 +1,12 @@
 import type { ItemKind } from './items'
 
-export type HistoryAction = 'enable' | 'disable' | 'install' | 'remove' | 'update' | 'restore' | 'inherit'
+export type HistoryAction = 'enable' | 'disable' | 'install' | 'remove' | 'update' | 'restore' | 'inherit' | 'preset'
 
 export interface HistoryEntry {
   id: string
   at: string
   itemId: string
-  kind: ItemKind
+  kind: ItemKind | 'preset'
   name: string
   action: HistoryAction
   /** 한 프로젝트에서만 바꿨으면 그 폴더 */

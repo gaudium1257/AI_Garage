@@ -35,8 +35,8 @@ export async function realClaude(github: GitHub) {
   const backups = new Backups(join(root, 'data', 'backups'))
   const garage = new Garage(new ClaudeModule(claudePaths(config), run, backups), backups, join(root, 'data'), github)
   /** 새 세션이 시작될 때 Claude Code가 알려 주는 정보 */
-  const session = async (args = ['-p']) => {
-    const { stdout } = await run([...args, '--output-format', 'stream-json', '--verbose'], 'hi')
+  const session = async (args = ['-p'], folder = work) => {
+    const { stdout } = await claudeRunner(folder)([...args, '--output-format', 'stream-json', '--verbose'], 'hi')
     const first = stdout.split('\n').find((line) => line.includes('"subtype":"init"'))!
     return JSON.parse(first) as { skills: string[]; tools: string[]; mcp_servers: unknown[] }
   }

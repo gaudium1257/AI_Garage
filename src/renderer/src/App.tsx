@@ -6,10 +6,11 @@ import type { UpdateReport } from '../../shared/updates'
 import { HistoryScreen } from './HistoryScreen'
 import { InstallScreen } from './InstallScreen'
 import { InstalledScreen } from './InstalledScreen'
+import { PresetScreen } from './PresetScreen'
 import { SettingsScreen } from './SettingsScreen'
 import { CHOICES, KIND_NAMES, WHEN_APPLIED, stateName, withEnabled, type Filter } from './view'
 
-type Screen = Filter | 'install' | 'history' | 'settings'
+type Screen = Filter | 'install' | 'presets' | 'history' | 'settings'
 
 export interface Notice {
   text: string
@@ -183,6 +184,7 @@ export function App() {
         ))}
         <hr />
         {menu('install', '설치')}
+        {menu('presets', '프리셋')}
         {menu('history', '기록')}
         {menu('settings', '설정')}
       </nav>
@@ -190,6 +192,8 @@ export function App() {
         <HistoryScreen undo={undo} attempt={attempt} refreshItems={refreshView} />
       ) : screen === 'install' ? (
         <InstallScreen attempt={attempt} refreshItems={refreshAll} />
+      ) : screen === 'presets' ? (
+        <PresetScreen attempt={attempt} refreshItems={refreshView} />
       ) : screen === 'settings' ? (
         <SettingsScreen attempt={attempt} updates={updates} setUpdates={setUpdates} summaries={summaries} setSummaryMode={setSummaryMode} projects={projects} setProjects={setProjects} />
       ) : (

@@ -2,15 +2,17 @@ import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
 import type { InstallPreview, InstallResult, Inspection } from '../shared/install'
 import type { Inventory, Item } from '../shared/items'
+import type { Preset, PresetPreview } from '../shared/presets'
 import type { Choice, Project, ProjectState } from '../shared/projects'
 import type { Nature, SummaryReport } from '../shared/summary'
 import type { TrashEntry } from '../shared/trash'
 import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from '../shared/updates'
-import { History, isSuperseded, publicEntry } from './history'
+import { History, isSuperseded, publicEntry, type PresetBefore } from './history'
 import type { GitHub } from './install/github'
 import { Installer } from './install/installer'
 import { SkillRecords } from './install/records'
 import { Updater } from './install/updater'
+import { Presets } from './presets'
 import { Projects } from './projects'
 import type { Backups } from './safety/backups'
 import { Summaries, promptFor } from './summaries'
@@ -22,6 +24,7 @@ export class Garage {
   private readonly history: History
   private readonly records: SkillRecords
   private readonly projects: Projects
+  private readonly presets: Presets
   private readonly trash: Trash
   private readonly installer: Installer
   private readonly updater: Updater
@@ -39,6 +42,7 @@ export class Garage {
   ) {
     this.history = new History(join(dataFolder, 'history.json'))
     this.records = new SkillRecords(join(dataFolder, 'skills.json'))
+    this.presets = new Presets(join(dataFolder, 'presets.json'))
     this.projects = new Projects(join(dataFolder, 'projects.json'), () => tool.recordedProjects())
     this.trash = new Trash(join(dataFolder, 'trash'))
     this.summaries = new Summaries(join(dataFolder, 'summaries.json'))
@@ -93,7 +97,10 @@ export class Garage {
       if (isSuperseded(entries, index)) {
         throw new Error('이 항목을 나중에 또 바꿨습니다. 최근 기록부터 되돌리세요.')
       }
-      if (entry.project) {
+      if (entry.action === 'preset') {
+        const left = await this.rollBack(entry.before as PresetBefore[])
+        if (left.length > 0) throw new Error(`일부를 되돌리지 못했습니다: ${left.join(', ')}. 다시 시도하세요.`)
+      } else if (entry.project) {
         const { path } = await this.projects.find(entry.project)
         await this.tool.restoreInProject(path, entry.itemId, entry.before)
       } else {
@@ -252,6 +259,80 @@ export class Garage {
         : this.tool.settingsFile
       await this.backups.restore(file, backupId)
     })
+  }
+
+  listPresets(): Promise<Preset[]> {
+    return this.inOrder(() => this.presets.list())
+  }
+
+  savePreset(name: string): Promise<Preset[]> {
+    return this.inOrder(async () => {
+      await this.presets.save(name, await this.tool.list())
+      return this.presets.list()
+    })
+  }
+
+  removePreset(id: string): Promise<Preset[]> {
+    return this.inOrder(async () => {
+      await this.presets.remove(id)
+      return this.presets.list()
+    })
+  }
+
+  previewPreset(id: string): Promise<PresetPreview> {
+    return this.inOrder(async () => {
+      const { enable, disable, added, missing } = await this.presets.plan(id, await this.tool.list())
+      const names = (items: Item[]) => items.map((item) => item.name)
+      return { enable: names(enable), disable: names(disable), added, missing }
+    })
+  }
+
+  /** 하나라도 실패하면 이미 바꾼 것을 원래대로 돌린다. 바꿀 것이 없으면 null */
+  applyPreset(id: string): Promise<HistoryEntry | null> {
+    return this.write(async () => {
+      const { name, enable, disable } = await this.presets.plan(id, await this.tool.list())
+      const done: PresetBefore[] = []
+      try {
+        await this.switchAll([...enable.map((item) => ({ item, enabled: true })), ...disable.map((item) => ({ item, enabled: false }))], done)
+        if (done.length === 0) return null
+        return await this.history.add({ itemId: `preset:${id}`, kind: 'preset', name, action: 'preset', before: done })
+      } catch (error) {
+        const left = await this.rollBack(done)
+        const reason = error instanceof Error ? error.message : String(error)
+        const result = left.length > 0 ? `되돌리지 못한 것: ${left.join(', ')}.` : '바꾼 것은 모두 원래대로 돌렸습니다.'
+        const Kind = error instanceof UnexpectedToolResult ? UnexpectedToolResult : Error
+        throw new Kind(`프리셋을 불러오지 못했습니다. ${result} 이유: ${reason}`)
+      }
+    })
+  }
+
+  /** 서로 필요한 플러그인은 순서가 맞아야 바뀌므로, 실패한 것은 나머지를 바꾼 뒤 다시 해 본다. */
+  private async switchAll(targets: { item: Item; enabled: boolean }[], done: PresetBefore[]): Promise<void> {
+    for (let left = targets; left.length > 0; ) {
+      const failed: typeof targets = []
+      let reason: unknown
+      for (const target of left) {
+        try {
+          const applied = await this.tool.setEnabled(target.item.id, target.enabled)
+          if (applied) done.push({ id: target.item.id, name: target.item.name, before: applied.before })
+        } catch (error) {
+          if (error instanceof UnexpectedToolResult) throw error
+          failed.push(target)
+          reason = new Error(`${target.item.name}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      if (failed.length === left.length) throw reason
+      left = failed
+    }
+  }
+
+  /** 바꾼 반대 순서로 되돌리고, 되돌리지 못한 것의 이름을 돌려준다. */
+  private async rollBack(done: PresetBefore[]): Promise<string[]> {
+    const left: string[] = []
+    for (const { id, name, before } of [...done].reverse()) {
+      await this.tool.restore(id, before).catch(() => left.push(name))
+    }
+    return left
   }
 
   listProjects(): Promise<Project[]> {

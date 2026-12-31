@@ -5,7 +5,7 @@ import type { Attempt } from './App'
 import { Confirm } from './Confirm'
 import { KIND_NAMES, folderName, formatTime } from './view'
 
-const ACTIONS: Record<HistoryAction, string> = { enable: '켬', disable: '끔', install: '설치', remove: '삭제', update: '업데이트', restore: '복구', inherit: 'PC 설정 따름으로 바꿈' }
+const ACTIONS: Record<HistoryAction, string> = { enable: '켬', disable: '끔', install: '설치', remove: '삭제', update: '업데이트', restore: '복구', inherit: 'PC 설정 따름으로 바꿈', preset: '프리셋 불러옴' }
 
 interface Props {
   undo(entryId: string): Promise<void>
@@ -46,7 +46,7 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
         {entries?.map((entry) => (
           <li key={entry.id}>
             <span>
-              <b>{entry.name}</b> {KIND_NAMES[entry.kind]} {ACTIONS[entry.action]}
+              <b>{entry.name}</b> {entry.kind !== 'preset' && KIND_NAMES[entry.kind]} {ACTIONS[entry.action]}
               <span className="dim block">
                 {formatTime(entry.at)}
                 {entry.project && `, ${folderName(entry.project)} 프로젝트에서만`}
