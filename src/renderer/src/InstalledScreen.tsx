@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { Inventory, Item } from '../../shared/items'
+import type { Choice, Project, ProjectState } from '../../shared/projects'
 import { NATURES, type Summary, type SummaryReport } from '../../shared/summary'
 import type { UpdateReport, UpdateStatus } from '../../shared/updates'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
 import { UpdateSection } from './UpdateSection'
-import { KIND_NAMES, groupItems, habitConflict, stateName, type Filter } from './view'
+import { CHOICES, KIND_NAMES, groupItems, habitConflict, itemsInProject, stateName, type Filter } from './view'
 
 interface Props {
   filter: Filter
@@ -18,6 +19,10 @@ interface Props {
   summaries: SummaryReport | null
   setSummaries(report: SummaryReport): void
   setSummaryMode(on: boolean): void
+  projects: Project[]
+  project: ProjectState | null
+  chooseScope(path: string | null): void
+  choose(item: Item, choice: Choice): void
   refresh(): void
   refreshAll(): Promise<void>
   attempt: Attempt
@@ -25,7 +30,7 @@ interface Props {
 
 export function InstalledScreen(props: Props) {
   const { filter, inventory, loading, busy, toggle, remove, updates, refresh, refreshAll, attempt } = props
-  const { summaries, setSummaries, setSummaryMode } = props
+  const { summaries, setSummaries, setSummaryMode, projects, project, chooseScope, choose } = props
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
@@ -42,7 +47,13 @@ export function InstalledScreen(props: Props) {
     return () => window.removeEventListener('keydown', focusSearch)
   }, [])
 
-  const items = inventory?.items ?? []
+  const items = useMemo(() => {
+    const all = inventory?.items ?? []
+    return project ? itemsInProject(all, project) : all
+  }, [inventory, project])
+  /** 스위치 대신 보여 줄 선택지. PC 전체 범위에서는 없다. */
+  const pickerOf = (item: Item) =>
+    project && !item.lock ? <ScopePicker item={item} project={project} pc={inventory!.items} busy={busy.has(item.id)} choose={choose} /> : undefined
   const groups = useMemo(() => groupItems(items, filter, query, summaries?.items), [items, filter, query, summaries])
   const conflict = habitConflict(items, summaries?.items ?? {})
   const current = items.find((item) => item.id === selected)
@@ -62,11 +73,37 @@ export function InstalledScreen(props: Props) {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
+          <label className="scope">
+            범위
+            <select value={project?.path ?? ''} onChange={(event) => chooseScope(event.target.value || null)}>
+              <option value="">PC 전체</option>
+              {projects
+                .filter((one) => !one.hidden || one.path === project?.path)
+                .map((one, _index, shown) => (
+                  <option key={one.path} value={one.path} title={one.path}>
+                    {shown.filter((other) => other.name === one.name).length > 1 ? `${one.name} (${one.path})` : one.name}
+                  </option>
+                ))}
+            </select>
+          </label>
           <button className="act" onClick={refresh} disabled={loading}>
             {loading ? '읽는 중' : '새로 고침'}
           </button>
         </div>
         <div className="list" onKeyDown={moveBetweenRows}>
+          {project && (
+            <div className="problem scope-now" role="status">
+              <p>
+                <b>{project.name}</b> 프로젝트에만 적용합니다. 다른 프로젝트와 PC 전체 설정은 바뀌지 않습니다.
+              </p>
+              {project.exposed && (
+                <p>
+                  이 프로젝트의 git이 개인 설정 파일을 제외하지 않아 함께 올라갈 수 있습니다. .gitignore에
+                  .claude/settings.local.json을 추가하세요.
+                </p>
+              )}
+            </div>
+          )}
           {inventory?.problems.map((problem) => (
             <p key={problem.kind} className="problem" role="alert">
               {KIND_NAMES[problem.kind]} 목록을 읽지 못했습니다. {problem.message}
@@ -118,6 +155,7 @@ export function InstalledScreen(props: Props) {
                       badge={updates.statuses[item.id]?.state === 'available' ? '업데이트 있음' : undefined}
                       select={setSelected}
                       toggle={toggle}
+                      picker={pickerOf(item)}
                     >
                       {inside.length > 0 && (
                         <button
@@ -161,6 +199,7 @@ export function InstalledScreen(props: Props) {
             status={updates.statuses[current.id]}
             summary={summaries?.items[current.id]}
             setSummaries={setSummaries}
+            project={project}
             remove={remove}
             refreshAll={refreshAll}
             attempt={attempt}
@@ -181,10 +220,11 @@ interface RowProps {
   badge?: string
   select(id: string): void
   toggle(id: string, enabled: boolean): void
+  picker?: React.ReactNode
   children?: React.ReactNode
 }
 
-function Row({ item, selected, busy, summary, badge, select, toggle, children }: RowProps) {
+function Row({ item, selected, busy, summary, badge, select, toggle, picker, children }: RowProps) {
   return (
     <div className={`row${item.enabled ? '' : ' off'}${selected ? ' selected' : ''}`}>
       <button className="pick" aria-pressed={selected} onClick={() => select(item.id)}>
@@ -193,7 +233,9 @@ function Row({ item, selected, busy, summary, badge, select, toggle, children }:
         {(summary ?? item.description) && <span>{summary ?? item.description}</span>}
       </button>
       {children || <i />}
-      {item.lock ? (
+      {picker ? (
+        picker
+      ) : item.lock ? (
         <span className="dim locked" title={`${item.lock.reason} 바꿀 수 있는 곳: ${item.lock.where}`}>
           {item.partOf ? '' : `${stateName(item.enabled)} (잠김)`}
         </span>
@@ -213,14 +255,14 @@ function Row({ item, selected, busy, summary, badge, select, toggle, children }:
   )
 }
 
-interface DetailProps extends Pick<Props, 'remove' | 'attempt' | 'refreshAll' | 'setSummaries'> {
+interface DetailProps extends Pick<Props, 'remove' | 'attempt' | 'refreshAll' | 'setSummaries' | 'project'> {
   summary?: Summary
   status?: UpdateStatus
   item: Item
   items: Item[]
 }
 
-function Detail({ item, items, status, summary, setSummaries, remove, refreshAll, attempt }: DetailProps) {
+function Detail({ item, items, status, summary, setSummaries, project, remove, refreshAll, attempt }: DetailProps) {
   const [asking, setAsking] = useState(false)
   const [withData, setWithData] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -231,7 +273,8 @@ function Detail({ item, items, status, summary, setSummaries, remove, refreshAll
       <div>
         <h2>{item.name}</h2>
         <p className="dim">
-          {KIND_NAMES[item.kind]}, {stateName(item.enabled)}
+          {KIND_NAMES[item.kind]}, {project && `${project.name}에서 `}
+          {stateName(item.enabled)}
         </p>
       </div>
       {summary?.text && <p>{summary.text}</p>}
@@ -302,14 +345,14 @@ function Detail({ item, items, status, summary, setSummaries, remove, refreshAll
           <button className="act" onClick={() => attempt(() => window.garage.openItemFolder(item.id))}>
             폴더 열기
           </button>
-          {!item.lock && (
+          {!item.lock && !project && (
             <button className="act danger" disabled={removing} onClick={() => setAsking(true)}>
               {removing ? '삭제하는 중' : '삭제'}
             </button>
           )}
         </div>
       )}
-      {!item.lock && <UpdateSection item={item} status={status} refreshAll={refreshAll} attempt={attempt} />}
+      {!item.lock && !project && <UpdateSection item={item} status={status} refreshAll={refreshAll} attempt={attempt} />}
       {asking && (
         <Confirm
           title={`${item.name} ${KIND_NAMES[item.kind]}을 삭제할까요?`}
@@ -342,9 +385,40 @@ function Detail({ item, items, status, summary, setSummaries, remove, refreshAll
   )
 }
 
+interface ScopePickerProps extends Pick<Props, 'choose'> {
+  item: Item
+  project: ProjectState
+  /** PC 전체 설정 그대로의 목록 */
+  pc: Item[]
+  busy: boolean
+}
+
+function ScopePicker({ item, project, pc, busy, choose }: ScopePickerProps) {
+  const shared = project.shared[item.id]
+  const inherited = shared ? shared === 'on' : pc.find((other) => other.id === item.id)?.enabled
+  return (
+    <select
+      className="picker"
+      aria-label={`${project.name}에서 ${item.name}`}
+      aria-busy={busy}
+      disabled={busy}
+      value={project.choices[item.id] ?? 'inherit'}
+      onChange={(event) => choose(item, event.target.value as Choice)}
+    >
+      <option value="inherit">
+        {shared ? '팀 설정 따름' : CHOICES.inherit} ({stateName(inherited ?? true)})
+      </option>
+      <option value="on">{CHOICES.on}</option>
+      <option value="off">{CHOICES.off}</option>
+    </select>
+  )
+}
+
 /** 위아래 화살표로 항목 사이를 옮겨 다닌다. */
 function moveBetweenRows(event: KeyboardEvent<HTMLDivElement>) {
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  // 선택 상자에서는 화살표가 값을 바꾸는 데 쓰인다.
+  if (event.target instanceof HTMLSelectElement) return
   const row = (event.target as HTMLElement).closest('.row')
   if (!row) return
   const picks = [...event.currentTarget.querySelectorAll<HTMLElement>('.pick')]

@@ -6,7 +6,7 @@ import { atomicWrite } from './safety/atomic-write'
 import { readTextOrNull } from './safety/backups'
 import { isObject } from './safety/config-file'
 
-export interface StoredEntry extends Omit<HistoryEntry, 'undoable'> {
+export interface StoredEntry extends Omit<HistoryEntry, 'undoable' | 'superseded'> {
   /** 없으면 되돌릴 수 없는 기록 */
   before?: unknown
 }
@@ -34,6 +34,7 @@ export class History {
     kind: ItemKind
     name: string
     action: HistoryAction
+    project?: string
     before?: unknown
   }): Promise<HistoryEntry> {
     const stored: StoredEntry = { id: randomUUID(), at: new Date().toISOString(), ...entry }
@@ -51,8 +52,16 @@ export class History {
   }
 }
 
-export function publicEntry({ before, ...entry }: StoredEntry): HistoryEntry {
-  return { ...entry, undoable: before !== undefined }
+export function publicEntry({ before, ...entry }: StoredEntry, superseded = false): HistoryEntry {
+  return { ...entry, undoable: before !== undefined, superseded }
+}
+
+/** 같은 항목을 그 뒤에 또 바꿨는지. 오래된 기록으로 최근 선택을 덮어쓰지 않게 한다. */
+export function isSuperseded(entries: StoredEntry[], index: number): boolean {
+  const { itemId, project } = entries[index]!
+  return entries
+    .slice(0, index)
+    .some((later) => later.before !== undefined && !later.undoneAt && later.itemId === itemId && later.project === project)
 }
 
 const isEntry = (value: unknown): value is StoredEntry =>

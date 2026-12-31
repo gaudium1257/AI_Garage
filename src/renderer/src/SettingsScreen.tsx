@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { Project } from '../../shared/projects'
 import type { SummaryReport } from '../../shared/summary'
 import type { UpdateReport } from '../../shared/updates'
 import type { Attempt } from './App'
@@ -11,9 +12,11 @@ interface Props {
   setUpdates(report: UpdateReport): void
   summaries: SummaryReport | null
   setSummaryMode(on: boolean): void
+  projects: Project[]
+  setProjects(projects: Project[]): void
 }
 
-export function SettingsScreen({ attempt, updates, setUpdates, summaries, setSummaryMode }: Props) {
+export function SettingsScreen({ attempt, updates, setUpdates, summaries, setSummaryMode, projects, setProjects }: Props) {
   const [checking, setChecking] = useState(false)
   const [version, setVersion] = useState('')
   const [asking, setAsking] = useState(false)
@@ -89,6 +92,39 @@ export function SettingsScreen({ attempt, updates, setUpdates, summaries, setSum
           <span className="dim">{version}</span>
         </li>
       </ul>
+      <h2>프로젝트</h2>
+      <p className="dim">
+        Claude Code를 열었던 폴더입니다. 숨기면 범위를 고르는 목록에서만 빠지고, 폴더와 설정은 그대로입니다.
+      </p>
+      <ul className="records">
+        {projects.map((project) => (
+          <li key={project.path}>
+            <span>
+              <b>{project.name}</b>
+              <span className="dim block">{project.path}</span>
+            </span>
+            <button
+              className="act"
+              onClick={() =>
+                void attempt(async () => setProjects(await window.garage.setProjectHidden(project.path, !project.hidden)))
+              }
+            >
+              {project.hidden ? '다시 보이기' : '숨기기'}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button
+        className="act add"
+        onClick={() =>
+          void attempt(async () => {
+            const list = await window.garage.addProject()
+            if (list) setProjects(list)
+          })
+        }
+      >
+        폴더 추가
+      </button>
       {asking && (
         <Confirm
           title="백업 폴더를 열까요?"

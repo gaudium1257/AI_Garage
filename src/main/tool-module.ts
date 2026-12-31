@@ -1,4 +1,5 @@
 import type { Inventory, ItemKind } from '../shared/items'
+import type { Choice, ProjectState } from '../shared/projects'
 import type { JsonObject } from './safety/config-file'
 
 export interface Applied {
@@ -31,6 +32,13 @@ export interface ToolModule {
   /** 이미 원하는 상태면 null */
   setEnabled(id: string, enabled: boolean): Promise<Applied | null>
   restore(id: string, before: unknown): Promise<void>
+  /** 도구가 기록해 둔 프로젝트 폴더들 */
+  recordedProjects(): Promise<string[]>
+  projectSettingsFile(project: string): string
+  projectState(project: string): Promise<Pick<ProjectState, 'choices' | 'shared' | 'exposed'>>
+  /** 이미 고른 값이면 null */
+  setInProject(project: string, id: string, choice: Choice): Promise<Applied | null>
+  restoreInProject(project: string, id: string, before: unknown): Promise<void>
   installSkill(from: string, name: string): Promise<void>
   /** AI에게 글로만 묻는다. 도구는 모두 막는다. 사용량이 든다. */
   ask(prompt: string): Promise<string>

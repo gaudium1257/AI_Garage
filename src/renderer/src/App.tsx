@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Inventory, Item } from '../../shared/items'
+import type { Choice, Project, ProjectState } from '../../shared/projects'
 import type { SummaryReport } from '../../shared/summary'
 import type { UpdateReport } from '../../shared/updates'
 import { HistoryScreen } from './HistoryScreen'
 import { InstallScreen } from './InstallScreen'
 import { InstalledScreen } from './InstalledScreen'
 import { SettingsScreen } from './SettingsScreen'
-import { KIND_NAMES, WHEN_APPLIED, stateName, withEnabled, type Filter } from './view'
+import { CHOICES, KIND_NAMES, WHEN_APPLIED, stateName, withEnabled, type Filter } from './view'
 
 type Screen = Filter | 'install' | 'history' | 'settings'
 
@@ -25,6 +26,9 @@ export function App() {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const [updates, setUpdates] = useState<UpdateReport>({ statuses: {} })
   const [summaries, setSummaries] = useState<SummaryReport | null>(null)
+  const [projects, setProjects] = useState<Project[]>([])
+  /** 고른 프로젝트. null이면 PC 전체. 앱을 열 때마다 PC 전체로 시작한다. */
+  const [project, setProject] = useState<ProjectState | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
 
   const summarizing = useRef(false)
@@ -70,6 +74,8 @@ export function App() {
     void window.garage.updates(false).then(setUpdates, () => undefined)
   }, [refresh])
 
+  useEffect(() => void window.garage.listProjects().then(setProjects, () => undefined), [])
+
   /** 실패하면 이유를 보여 주고 false를 돌려준다. */
   const attempt = useCallback(async (work: () => Promise<Notice | null | void>): Promise<boolean> => {
     try {
@@ -88,6 +94,22 @@ export function App() {
       void summarize()
       if (!on) return { text: '원문을 그대로 보여 줍니다. 설정에서 언제든 켤 수 있습니다.' }
     })
+
+  const chooseScope = (path: string | null) =>
+    attempt(async () => setProject(path === null ? null : await window.garage.projectState(path)))
+
+  async function choose(item: Item, choice: Choice) {
+    if (!project || busy.has(item.id)) return
+    setBusy((now) => new Set(now).add(item.id))
+    await attempt(async () => {
+      const entry = await window.garage.setInProject(project.path, item.id, choice)
+      const next = await window.garage.projectState(project.path)
+      // 기다리는 동안 범위를 바꿨으면 그대로 둔다.
+      setProject((now) => (now?.path === next.path ? next : now))
+      return { text: `${project.name}에서 ${item.name}: ${CHOICES[choice]}. ${WHEN_APPLIED[item.kind]}`, undoId: entry?.id }
+    })
+    setBusy((now) => new Set([...now].filter((other) => other !== item.id)))
+  }
 
   async function toggle(id: string, enabled: boolean) {
     const item = inventory?.items.find((candidate) => candidate.id === id)
@@ -117,11 +139,21 @@ export function App() {
       return { text: `${item.name} ${KIND_NAMES[item.kind]}을 삭제했습니다.${where} ${WHEN_APPLIED[item.kind]}` }
     })
 
+  /** 파일이 바뀌었을 수 있으니 고른 프로젝트를 다시 읽는다. */
+  const reloadProject = async () => {
+    if (project) setProject(await window.garage.projectState(project.path))
+  }
+  const refreshView = async () => {
+    await refresh()
+    await attempt(reloadProject)
+  }
+
   async function undo(entryId: string) {
     setNotice(null)
     await attempt(async () => {
       await window.garage.undo(entryId)
       await refresh()
+      await reloadProject()
       return { text: '원래대로 되돌렸습니다. 새 세션부터 적용됩니다.' }
     })
   }
@@ -155,11 +187,11 @@ export function App() {
         {menu('settings', '설정')}
       </nav>
       {screen === 'history' ? (
-        <HistoryScreen undo={undo} attempt={attempt} refreshItems={refresh} />
+        <HistoryScreen undo={undo} attempt={attempt} refreshItems={refreshView} />
       ) : screen === 'install' ? (
         <InstallScreen attempt={attempt} refreshItems={refreshAll} />
       ) : screen === 'settings' ? (
-        <SettingsScreen attempt={attempt} updates={updates} setUpdates={setUpdates} summaries={summaries} setSummaryMode={setSummaryMode} />
+        <SettingsScreen attempt={attempt} updates={updates} setUpdates={setUpdates} summaries={summaries} setSummaryMode={setSummaryMode} projects={projects} setProjects={setProjects} />
       ) : (
         <InstalledScreen
           filter={screen}
@@ -173,7 +205,11 @@ export function App() {
           setSummaries={setSummaries}
           setSummaryMode={setSummaryMode}
           refreshAll={refreshAll}
-          refresh={refresh}
+          refresh={() => void refreshView()}
+          projects={projects}
+          project={project}
+          chooseScope={chooseScope}
+          choose={choose}
           attempt={attempt}
         />
       )}
