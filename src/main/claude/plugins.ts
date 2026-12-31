@@ -3,7 +3,7 @@ import type { Item, Lock } from '../../shared/items'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
 import { readTextOrNull, type Backups } from '../safety/backups'
 import { UnexpectedToolResult } from '../tool-module'
-import type { RunClaude } from './cli'
+import { failureOf, type RunClaude } from './cli'
 import type { ClaudePaths } from './paths'
 import { readSkill, readSkillsIn, type SkillFile } from './skill-files'
 
@@ -72,18 +72,8 @@ export async function setPlugin(
 
   const result = await run(['plugin', enabled ? 'enable' : 'disable', pluginId, '--scope', 'user', '--json'])
   if ((await stateNow()) === enabled) return true
-  if (result.code !== 0) throw new Error(failureOf(result.stdout))
+  if (result.code !== 0) throw new Error(failureOf(result, '플러그인 상태를 바꾸지 못했습니다.'))
   throw new UnexpectedToolResult('Claude Code가 성공했다고 답했지만 플러그인 상태가 바뀌지 않았습니다.')
-}
-
-function failureOf(stdout: string): string {
-  try {
-    const answer: unknown = JSON.parse(stdout)
-    if (isObject(answer) && typeof answer['message'] === 'string') return `Claude Code의 답: ${answer['message']}`
-  } catch {
-    // 아래의 일반 문구를 쓴다.
-  }
-  return 'Claude Code가 플러그인 상태를 바꾸지 못했습니다.'
 }
 
 export async function listPlugins(paths: ClaudePaths, run: RunClaude): Promise<Item[]> {
@@ -151,7 +141,7 @@ function lockOf(plugin: Installed, marketplace: string): Lock | undefined {
   return undefined
 }
 
-async function marketplaceEntry(marketplace: JsonObject, name: string): Promise<JsonObject> {
+export async function marketplaceEntry(marketplace: JsonObject, name: string): Promise<JsonObject> {
   const location = marketplace['installLocation']
   if (typeof location !== 'string') return {}
   const file = join(location, '.claude-plugin', 'marketplace.json')
@@ -181,15 +171,15 @@ export function withoutSecrets(address: string): string | undefined {
   return url.href.replace(/\.git$/, '')
 }
 
-async function skillsOf(
+export async function skillsOf(
   root: string,
   pluginName: string,
   manifest: JsonObject,
   entry: JsonObject
 ): Promise<SkillFile[]> {
-  const listed = [...paths(entry['skills']), ...paths(manifest['skills'])]
+  const listed = [...pathList(entry['skills']), ...pathList(manifest['skills'])]
   // strict가 false이고 스킬을 골라 적었으면 적힌 것만 설치된다.
-  const onlyListed = entry['strict'] === false && paths(entry['skills']).length > 0
+  const onlyListed = entry['strict'] === false && pathList(entry['skills']).length > 0
   const folders = onlyListed ? listed : ['skills', ...listed]
   const found = await Promise.all(
     folders.map(async (folder) => {
@@ -202,11 +192,11 @@ async function skillsOf(
   return [...new Map(found.flat().map((skill) => [skill.name, skill])).values()]
 }
 
-const paths = (value: unknown): string[] =>
+export const pathList = (value: unknown): string[] =>
   (Array.isArray(value) ? value : [value]).filter((path) => typeof path === 'string')
 
 /** 플러그인이 적어 둔 경로가 자기 폴더 밖을 가리키면 읽지 않는다. */
-function isInside(root: string, path: string): boolean {
+export function isInside(root: string, path: string): boolean {
   const way = relative(resolve(root), path)
   return !way.startsWith('..') && !isAbsolute(way)
 }

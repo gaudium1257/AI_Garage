@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { rename } from 'node:fs/promises'
-import type { HistoryEntry } from '../shared/history'
+import type { HistoryAction, HistoryEntry } from '../shared/history'
 import type { ItemKind } from '../shared/items'
 import { atomicWrite } from './safety/atomic-write'
 import { readTextOrNull } from './safety/backups'
 import { isObject } from './safety/config-file'
 
-export interface StoredEntry extends HistoryEntry {
-  before: unknown
+export interface StoredEntry extends Omit<HistoryEntry, 'undoable'> {
+  /** 없으면 되돌릴 수 없는 기록 */
+  before?: unknown
 }
 
 /** 언제 무엇을 바꿨는지. 최신 것이 앞에 온다. */
@@ -28,7 +29,13 @@ export class History {
     return []
   }
 
-  async add(entry: { itemId: string; kind: ItemKind; name: string; enabled: boolean; before: unknown }): Promise<HistoryEntry> {
+  async add(entry: {
+    itemId: string
+    kind: ItemKind
+    name: string
+    action: HistoryAction
+    before?: unknown
+  }): Promise<HistoryEntry> {
     const stored: StoredEntry = { id: randomUUID(), at: new Date().toISOString(), ...entry }
     await this.write([stored, ...(await this.all())])
     return publicEntry(stored)
@@ -44,11 +51,10 @@ export class History {
   }
 }
 
-export function publicEntry({ before: _before, ...entry }: StoredEntry): HistoryEntry {
-  return entry
+export function publicEntry({ before, ...entry }: StoredEntry): HistoryEntry {
+  return { ...entry, undoable: before !== undefined }
 }
 
 const isEntry = (value: unknown): value is StoredEntry =>
   isObject(value) &&
-  ['id', 'at', 'itemId', 'kind', 'name'].every((key) => typeof value[key] === 'string') &&
-  typeof value['enabled'] === 'boolean'
+  ['id', 'at', 'itemId', 'kind', 'name', 'action'].every((key) => typeof value[key] === 'string')

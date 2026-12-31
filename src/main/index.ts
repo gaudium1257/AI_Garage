@@ -1,9 +1,10 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, session } from 'electron'
+import { app, BrowserWindow, net, session } from 'electron'
 import { ClaudeModule } from './claude'
 import { claudeRunner } from './claude/cli'
 import { claudePaths } from './claude/paths'
 import { Garage } from './garage'
+import { GitHub } from './install/github'
 import { registerIpc } from './ipc'
 import { Backups } from './safety/backups'
 
@@ -49,7 +50,16 @@ if (!app.requestSingleInstanceLock()) {
     const dataFolder = app.getPath('userData')
     const backups = new Backups(join(dataFolder, 'backups'))
     const claude = new ClaudeModule(claudePaths(), claudeRunner(dataFolder), backups)
-    registerIpc(new Garage(claude, backups, dataFolder), backups.directory)
+    // Windows의 프록시 설정을 따르도록 Electron의 통신 기능을 쓴다.
+    const github = new GitHub((url, init) => net.fetch(url, init))
+    const garage = new Garage(claude, backups, dataFolder, github)
+    // 지난번에 비정상으로 꺼졌으면 남아 있을 수 있다.
+    void garage.installer.dispose().catch(() => undefined)
+    registerIpc(garage, backups.directory)
+    app.once('will-quit', (event) => {
+      event.preventDefault()
+      void garage.installer.dispose().finally(() => app.quit())
+    })
     window = createWindow()
   })
 }

@@ -1,8 +1,9 @@
 import type { Inventory, Item, ItemKind } from '../../shared/items'
 import type { Backups } from '../safety/backups'
-import type { Applied, ToolModule } from '../tool-module'
+import type { Applied, PendingCommand, ToolModule } from '../tool-module'
 import type { RunClaude } from './cli'
 import { isObject } from '../safety/config-file'
+import { installPlugin, installSkill } from './install'
 import { listMcp } from './mcp'
 import type { ClaudePaths } from './paths'
 import { listPlugins, setPlugin } from './plugins'
@@ -38,6 +39,14 @@ export class ClaudeModule implements ToolModule {
       throw new Error('기록에 원래 값이 없어 되돌릴 수 없습니다.')
     }
     await setPlugin(this.paths, this.backups, this.run, key, before['enabled'])
+  }
+
+  installSkill(from: string, name: string): Promise<void> {
+    return installSkill(this.paths, from, name)
+  }
+
+  installPlugin(source: string, marketplace: string, name: string, approval?: string): Promise<PendingCommand | null> {
+    return installPlugin(this.paths, this.backups, this.run, source, marketplace, name, approval)
   }
 
   async list(): Promise<Inventory> {

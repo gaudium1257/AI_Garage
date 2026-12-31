@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process'
-import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
+import { findOnPath } from '../on-path'
+import { isObject, type JsonObject } from '../safety/config-file'
 
 export interface CliResult {
   code: number
@@ -14,15 +15,25 @@ export type RunClaude = (args: string[]) => Promise<CliResult>
 
 const SAFE_ARGUMENT = /^[\w@.:/-]+$/
 
-async function findClaude(): Promise<string> {
-  const folders = (process.env['PATH'] ?? '').split(delimiter).filter(Boolean)
-  folders.push(join(homedir(), '.local', 'bin'))
-  for (const name of ['claude.exe', 'claude.cmd']) {
-    for (const folder of folders) {
-      const path = join(folder, name)
-      if (await access(path).then(() => true, () => false)) return path
-    }
+/** `--json` 답은 한 줄이고, 앞에 사람이 읽는 글이 올 수 있다. */
+export function answerOf(result: CliResult): JsonObject {
+  const line = result.stdout.split('\n').findLast((text) => text.startsWith('{'))
+  try {
+    const answer: unknown = JSON.parse(line ?? '')
+    return isObject(answer) ? answer : {}
+  } catch {
+    return {}
   }
+}
+
+export function failureOf(result: CliResult, fallback: string): string {
+  const message = answerOf(result)['message']
+  return typeof message === 'string' ? `Claude Code의 답: ${message}` : `Claude Code가 ${fallback}`
+}
+
+async function findClaude(): Promise<string> {
+  const path = await findOnPath('claude', ['.exe', '.cmd'], [join(homedir(), '.local', 'bin')])
+  if (path) return path
   throw new Error('Claude Code를 찾지 못했습니다. 설치되어 있는지 확인하세요.')
 }
 

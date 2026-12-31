@@ -7,6 +7,12 @@ export interface Applied {
   before: unknown
 }
 
+/** 설치하려면 사용자가 허락해야 하는 명령 */
+export interface PendingCommand {
+  command: string
+  approval: string
+}
+
 /** AI 도구마다 하나씩 만드는 모듈의 공통 틀. 화면과 백업은 이 틀만 안다. */
 export interface ToolModule {
   /** 이 모듈이 바꾸는 설정 파일. 파일 전체 되돌리기의 대상이다. */
@@ -15,6 +21,9 @@ export interface ToolModule {
   /** 이미 원하는 상태면 null */
   setEnabled(id: string, enabled: boolean): Promise<Applied | null>
   restore(id: string, before: unknown): Promise<void>
+  installSkill(from: string, name: string): Promise<void>
+  /** 허락이 필요한 명령이 있으면 설치하지 않고 돌려준다. */
+  installPlugin(source: string, marketplace: string, name: string, approval?: string): Promise<PendingCommand | null>
 }
 
 /** 도구가 예상과 다르게 동작했다는 뜻. 이 오류가 나면 앱은 더 쓰지 않고 읽기만 한다. */

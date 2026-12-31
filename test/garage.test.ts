@@ -5,6 +5,7 @@ import { ClaudeModule } from '../src/main/claude'
 import type { RunClaude } from '../src/main/claude/cli'
 import { claudePaths } from '../src/main/claude/paths'
 import { Garage } from '../src/main/garage'
+import { GitHub } from '../src/main/install/github'
 import { Backups } from '../src/main/safety/backups'
 import { fakeHome } from './fake-home'
 
@@ -28,7 +29,7 @@ async function setup(settings: string | object = {}, options: { ignoreCommands?:
   }
   const data = join(root, 'data')
   const backups = new Backups(join(data, 'backups'))
-  const garage = new Garage(new ClaudeModule(claudePaths(root), run, backups), backups, data)
+  const garage = new Garage(new ClaudeModule(claudePaths(root), run, backups), backups, data, new GitHub(fetch))
   const text = () => readFile(join(root, 'settings.json'), 'utf8')
   return { root, data, garage, plugin, commands, text, json: async () => JSON.parse(await text()) as unknown }
 }
