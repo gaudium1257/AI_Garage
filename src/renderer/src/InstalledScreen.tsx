@@ -6,7 +6,7 @@ import type { UpdateReport, UpdateStatus } from '../../shared/updates'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
 import { UpdateSection } from './UpdateSection'
-import { CHOICES, KIND_NAMES, KIND_OBJECTS, groupItems, habitConflict, itemsInProject, stateName, type Filter } from './view'
+import { CHOICES, KIND_NAMES, KIND_OBJECTS, duplicatesOf, groupItems, habitConflict, itemsInProject, stateName, type Filter } from './view'
 
 interface Props {
   filter: Filter
@@ -53,7 +53,14 @@ export function InstalledScreen(props: Props) {
   }, [inventory, project])
   /** 스위치 대신 보여 줄 선택지. PC 전체 범위에서는 없다. */
   const pickerOf = (item: Item) =>
-    project && !item.lock ? <ScopePicker item={item} project={project} pc={inventory!.items} busy={busy.has(item.id)} choose={choose} /> : undefined
+    project && !item.lock && !ownServer(item) ? <ScopePicker item={item} project={project} pc={inventory!.items} busy={busy.has(item.id)} choose={choose} /> : undefined
+  /** 프로젝트에만 있는 MCP는 따를 PC 설정이 없어 스위치로 켜고 끈다. */
+  const switchItem = (id: string, enabled: boolean) => {
+    const own = project?.servers.find((item) => item.id === id)
+    if (own) choose(own, enabled ? 'on' : 'off')
+    else toggle(id, enabled)
+  }
+  const ownServer = (item: Item) => project?.servers.some((one) => one.id === item.id)
   const groups = useMemo(() => groupItems(items, filter, query, summaries?.items), [items, filter, query, summaries])
   const conflict = habitConflict(items, summaries?.items ?? {})
   const current = items.find((item) => item.id === selected)
@@ -152,9 +159,9 @@ export function InstalledScreen(props: Props) {
                       summary={summaries?.items[item.id]?.text}
                       selected={item.id === selected}
                       busy={busy.has(item.id)}
-                      badge={updates.statuses[item.id]?.state === 'available' ? '업데이트 있음' : undefined}
+                      badges={[updates.statuses[item.id]?.state === 'available' && '업데이트 있음', item.sameAs && '중복'].filter((one) => typeof one === 'string')}
                       select={setSelected}
-                      toggle={toggle}
+                      toggle={switchItem}
                       picker={pickerOf(item)}
                     >
                       {inside.length > 0 && (
@@ -177,8 +184,9 @@ export function InstalledScreen(props: Props) {
                             item={child}
                             selected={child.id === selected}
                             busy={false}
+                            badges={child.sameAs && ['중복']}
                             select={setSelected}
-                            toggle={toggle}
+                            toggle={switchItem}
                           />
                         ))}
                       </div>
@@ -217,19 +225,19 @@ interface RowProps {
   selected: boolean
   busy: boolean
   summary?: string
-  badge?: string
+  badges?: string[]
   select(id: string): void
   toggle(id: string, enabled: boolean): void
   picker?: React.ReactNode
   children?: React.ReactNode
 }
 
-function Row({ item, selected, busy, summary, badge, select, toggle, picker, children }: RowProps) {
+function Row({ item, selected, busy, summary, badges, select, toggle, picker, children }: RowProps) {
   return (
     <div className={`row${item.enabled ? '' : ' off'}${selected ? ' selected' : ''}`}>
       <button className="pick" aria-pressed={selected} onClick={() => select(item.id)}>
         <b>{item.name}</b>
-        {badge && <em>{badge}</em>}
+        {badges?.map((badge) => <em key={badge}>{badge}</em>)}
         {(summary ?? item.description) && <span>{summary ?? item.description}</span>}
       </button>
       {children || <i />}
@@ -267,7 +275,8 @@ function Detail({ item, items, status, summary, setSummaries, project, remove, r
   const [withData, setWithData] = useState(false)
   const [removing, setRemoving] = useState(false)
   const inside = items.filter((other) => other.partOf === item.id)
-  const link = item.source?.startsWith('https://')
+  const duplicates = duplicatesOf(item, items)
+  const link = item.kind !== 'mcp' && item.source?.startsWith('https://')
   return (
     <>
       <div>
@@ -331,6 +340,12 @@ function Detail({ item, items, status, summary, setSummaries, project, remove, r
           <>
             <dt>폴더</dt>
             <dd>{item.folder}</dd>
+          </>
+        )}
+        {duplicates.length > 0 && (
+          <>
+            <dt>중복</dt>
+            <dd>같은 것이 다른 곳에도 있습니다: {duplicates.join(', ')}</dd>
           </>
         )}
         {inside.length > 0 && (

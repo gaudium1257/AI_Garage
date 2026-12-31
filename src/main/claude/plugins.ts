@@ -6,6 +6,7 @@ import { UnexpectedToolResult, type CatalogPlugin, type PendingCommand } from '.
 import { failureOf, pendingCommand, type RunClaude } from './cli'
 import type { ClaudePaths } from './paths'
 import { readSkill, readSkillsIn, type SkillFile } from './skill-files'
+import { endpointOf, type Found } from './duplicates'
 
 interface Installed {
   id: string
@@ -15,7 +16,7 @@ interface Installed {
   installPath?: string
   displayName?: string
   summary?: string
-  mcpServers: string[]
+  mcpServers: JsonObject
 }
 
 export async function readInstalled(run: RunClaude): Promise<Installed[]> {
@@ -46,7 +47,7 @@ export async function readInstalled(run: RunClaude): Promise<Installed[]> {
       installPath: text('installPath'),
       displayName: text('displayName'),
       summary: text('summary'),
-      mcpServers: isObject(entry['mcpServers']) ? Object.keys(entry['mcpServers']) : []
+      mcpServers: isObject(entry['mcpServers']) ? entry['mcpServers'] : {}
     }
   })
 }
@@ -145,13 +146,13 @@ export async function removePlugin(
   throw new UnexpectedToolResult('Claude Code가 삭제했다고 답했지만 플러그인이 목록에 남아 있습니다.')
 }
 
-export async function listPlugins(paths: ClaudePaths, run: RunClaude): Promise<Item[]> {
+export async function listPlugins(paths: ClaudePaths, run: RunClaude): Promise<Found[]> {
   const installed = await readInstalled(run)
   const marketplaces = await readConfig(paths.marketplaces).catch((): JsonObject => ({}))
   return (await Promise.all(installed.map((plugin) => itemsOf(plugin, marketplaces)))).flat()
 }
 
-async function itemsOf(plugin: Installed, marketplaces: JsonObject): Promise<Item[]> {
+async function itemsOf(plugin: Installed, marketplaces: JsonObject): Promise<Found[]> {
   const at = plugin.id.lastIndexOf('@')
   const name = plugin.id.slice(0, at)
   const marketplaceName = plugin.id.slice(at + 1)
@@ -193,8 +194,15 @@ async function itemsOf(plugin: Installed, marketplaces: JsonObject): Promise<Ite
         folder: skill.folder
       })
     ),
-    ...plugin.mcpServers.map(
-      (server): Item => ({ ...inside, id: `mcp:${id}/${server}`, kind: 'mcp', name: server, description: '' })
+    ...Object.entries(plugin.mcpServers).map(
+      ([server, config]): Found => ({
+        ...inside,
+        id: `mcp:${id}/${server}`,
+        kind: 'mcp',
+        name: server,
+        description: '',
+        endpoint: endpointOf(config)
+      })
     )
   ]
 }

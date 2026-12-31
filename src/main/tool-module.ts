@@ -36,7 +36,7 @@ export interface ToolModule {
   /** 도구가 기록해 둔 프로젝트 폴더들 */
   recordedProjects(): Promise<string[]>
   projectSettingsFile(project: string): string
-  projectState(project: string): Promise<Pick<ProjectState, 'choices' | 'shared' | 'exposed'>>
+  projectState(project: string): Promise<Pick<ProjectState, 'choices' | 'shared' | 'servers' | 'exposed'>>
   /** 이미 고른 값이면 null */
   setInProject(project: string, id: string, choice: Choice): Promise<Applied | null>
   restoreInProject(project: string, id: string, before: unknown): Promise<void>

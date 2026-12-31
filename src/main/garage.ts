@@ -297,7 +297,7 @@ export class Garage {
     return this.inOrder(async () => {
       const { enable, disable, added, missing } = await this.presets.plan(id, await this.tool.list())
       const names = (items: Item[]) => items.map((item) => item.name)
-      return { enable: names(enable), disable: names(disable), added, missing }
+      return { enable: names(enable), disable: names(disable), mayNeedLogin: names(disable.filter((item) => item.mayNeedLogin)), added, missing }
     })
   }
 

@@ -1,3 +1,5 @@
+import type { Item } from './items'
+
 export interface Project {
   path: string
   name: string
@@ -15,6 +17,8 @@ export interface ProjectState {
   choices: Record<string, 'on' | 'off'>
   /** 팀이 함께 쓰는 프로젝트 설정에 적힌 값. PC 설정보다 우선한다. */
   shared: Record<string, 'on' | 'off'>
+  /** 이 프로젝트의 `.mcp.json`에 적힌 MCP */
+  servers: Item[]
   /** 설정 파일이 git에 올라갈 수 있으면 true */
   exposed: boolean
 }

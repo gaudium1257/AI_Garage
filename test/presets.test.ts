@@ -52,7 +52,7 @@ it('저장한 조합을 한 번에 불러오고 한 번에 되돌린다', async 
   await garage.setEnabled('skill:b', false)
   const before = await state()
 
-  expect(await garage.previewPreset(id)).toEqual({ enable: ['b'], disable: ['a', 'p'], added: [], missing: [] })
+  expect(await garage.previewPreset(id)).toEqual({ enable: ['b'], disable: ['a', 'p'], mayNeedLogin: [], added: [], missing: [] })
   const entry = await garage.applyPreset(id)
   expect(await state()).toEqual({ a: false, b: true, p: false, q: true })
   expect(await settings()).toEqual({ model: 'x', skillOverrides: { a: 'off' } })
@@ -84,7 +84,7 @@ it('저장한 뒤에 설치한 것은 두고, 없는 것은 건너뛴다', async
   await rm(join(root, 'skills/a'), { recursive: true })
   await mkdir(join(root, 'skills/c'))
   await writeFile(join(root, 'skills/c/SKILL.md'), SKILL)
-  expect(await garage.previewPreset(id)).toEqual({ enable: [], disable: ['b'], added: ['c'], missing: ['a'] })
+  expect(await garage.previewPreset(id)).toEqual({ enable: [], disable: ['b'], mayNeedLogin: [], added: ['c'], missing: ['a'] })
   await garage.applyPreset(id)
   expect(await state()).toMatchObject({ b: false, c: true })
 })
