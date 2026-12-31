@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { rename } from 'node:fs/promises'
 import type { HistoryAction, HistoryEntry } from '../shared/history'
-import type { ItemKind } from '../shared/items'
 import { atomicWrite } from './safety/atomic-write'
 import { readTextOrNull } from './safety/backups'
 import { isObject } from './safety/config-file'
@@ -31,7 +30,7 @@ export class History {
 
   async add(entry: {
     itemId: string
-    kind: ItemKind
+    kind: HistoryEntry['kind']
     name: string
     action: HistoryAction
     project?: string
@@ -52,18 +51,32 @@ export class History {
   }
 }
 
+/** 프리셋으로 바꾼 것들의 원래 값. 바꾼 순서대로 적는다. */
+export interface PresetBefore {
+  id: string
+  name: string
+  before: unknown
+}
+
+/** 이 기록이 바꾼 항목들 */
+const itemsOf = (entry: StoredEntry): string[] =>
+  entry.action === 'preset' ? (entry.before as PresetBefore[]).map((one) => one.id) : [entry.itemId]
+
 export function publicEntry({ before, ...entry }: StoredEntry, superseded = false): HistoryEntry {
   return { ...entry, undoable: before !== undefined, superseded }
 }
 
 /** 같은 항목을 그 뒤에 또 바꿨는지. 오래된 기록으로 최근 선택을 덮어쓰지 않게 한다. */
 export function isSuperseded(entries: StoredEntry[], index: number): boolean {
-  const { itemId, project } = entries[index]!
+  const entry = entries[index]!
+  if (entry.before === undefined) return false
+  const items = new Set(itemsOf(entry))
   return entries
     .slice(0, index)
-    .some((later) => later.before !== undefined && !later.undoneAt && later.itemId === itemId && later.project === project)
+    .some((later) => later.before !== undefined && !later.undoneAt && later.project === entry.project && itemsOf(later).some((id) => items.has(id)))
 }
 
 const isEntry = (value: unknown): value is StoredEntry =>
   isObject(value) &&
-  ['id', 'at', 'itemId', 'kind', 'name', 'action'].every((key) => typeof value[key] === 'string')
+  ['id', 'at', 'itemId', 'kind', 'name', 'action'].every((key) => typeof value[key] === 'string') &&
+  (value['action'] !== 'preset' || Array.isArray(value['before']))

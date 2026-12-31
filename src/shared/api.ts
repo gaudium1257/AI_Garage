@@ -1,6 +1,7 @@
 import type { BackupEntry, HistoryEntry } from './history'
 import type { InstallPreview, InstallResult, Inspection } from './install'
 import type { Inventory } from './items'
+import type { Preset, PresetPreview } from './presets'
 import type { Choice, Project, ProjectState } from './projects'
 import type { Nature, SummaryReport } from './summary'
 import type { TrashEntry } from './trash'
@@ -37,6 +38,12 @@ export interface GarageApi {
   listHistory(): Promise<HistoryEntry[]>
   listBackups(): Promise<BackupEntry[]>
   restoreBackup(backupId: string, project?: string): Promise<void>
+  listPresets(): Promise<Preset[]>
+  /** PC 전체의 지금 상태를 저장한다. */
+  savePreset(name: string): Promise<Preset[]>
+  removePreset(id: string): Promise<Preset[]>
+  previewPreset(id: string): Promise<PresetPreview>
+  applyPreset(id: string): Promise<HistoryEntry | null>
   listProjects(): Promise<Project[]>
   /** 폴더를 고르는 창을 띄운다. 취소하면 null */
   addProject(): Promise<Project[] | null>

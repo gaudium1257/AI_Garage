@@ -38,6 +38,11 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
     listHistory: () => garage.listHistory(),
     listBackups: () => garage.listBackups(),
     restoreBackup: (backupId, project) => garage.restoreBackup(text(backupId), optional(project)),
+    listPresets: () => garage.listPresets(),
+    savePreset: (name) => garage.savePreset(text(name)),
+    removePreset: (id) => garage.removePreset(text(id)),
+    previewPreset: (id) => garage.previewPreset(text(id)),
+    applyPreset: (id) => garage.applyPreset(text(id)),
     listProjects: () => garage.listProjects(),
     addProject: async () => {
       const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]!
