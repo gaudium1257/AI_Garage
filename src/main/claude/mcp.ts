@@ -20,6 +20,12 @@ const KEPT_KEYS: Record<string, string[]> = {
   ws: REMOTE
 }
 const KEPT_OAUTH = ['clientId', 'callbackPort', 'authServerMetadataUrl', 'scopes']
+/** Claude Code의 명령으로 등록할 수 있는 이름 */
+const NAME = /^\w[\w-]*$/
+const KEPT_TEXTS = {
+  failed: 'Claude Code가 MCP를 등록하지 못했습니다. 보관한 설정은 그대로 있습니다.',
+  changed: '다시 등록한 MCP 설정이 보관한 것과 다릅니다. 보관한 설정은 그대로 있습니다.'
+}
 /** 설정을 표준 입력으로 받는 첫 버전 */
 const STDIN_SINCE = [2, 1, 327]
 
@@ -63,6 +69,22 @@ export class McpServers {
       await this.unregister(name, server, 'off')
     }
     return true
+  }
+
+  /** 새로 등록한다. 앱이 꺼 둔 것과 이름이 겹쳐도 막는다. */
+  async install(name: string, server: JsonObject): Promise<void> {
+    if (!NAME.test(name)) throw new Error('MCP 이름에는 영어, 숫자, -, _만 쓸 수 있습니다.')
+    const problem = problemOf(name, server)
+    if (problem) throw new Error(problem)
+    const names = [...Object.keys(await this.registered()), ...((await this.shelf?.all()) ?? []).filter((one) => one.state === 'off').map((one) => one.name)]
+    if (names.some((other) => other.toLowerCase() === name.toLowerCase())) {
+      throw new Error('이름이 같은 MCP가 이미 있습니다. 다른 이름을 쓰거나 기존 것을 먼저 삭제하세요.')
+    }
+    await this.checkVersion()
+    await this.register(name, server, {
+      failed: 'Claude Code가 MCP를 등록하지 못했습니다.',
+      changed: '등록된 MCP 설정이 입력한 것과 다릅니다. Claude Code의 /mcp에서 확인하세요.'
+    })
   }
 
   async remove(name: string): Promise<void> {
@@ -127,7 +149,7 @@ export class McpServers {
   }
 
   /** 설정에 키가 있을 수 있어 명령줄에 쓰지 않고 표준 입력으로 넘긴다. */
-  private async register(name: string, server: JsonObject): Promise<void> {
+  private async register(name: string, server: JsonObject, texts = KEPT_TEXTS): Promise<void> {
     const { code, stderr } = await this.run(['mcp', 'add-json', name, '-', '--scope', 'user'], JSON.stringify(server))
     const now = await this.find(name)
     if (now === undefined) {
@@ -136,11 +158,11 @@ export class McpServers {
       throw new Error(
         /inside a Claude Code session/i.test(stderr)
           ? 'Claude Code 세션 안에서 앱을 열어 MCP를 등록할 수 없습니다. 시작 메뉴에서 앱을 다시 여세요.'
-          : 'Claude Code가 MCP를 등록하지 못했습니다. 보관한 설정은 그대로 있습니다.'
+          : texts.failed
       )
     }
     if (!isDeepStrictEqual(normal(now), normal(server))) {
-      throw new UnexpectedToolResult('다시 등록한 MCP 설정이 보관한 것과 다릅니다. 보관한 설정은 그대로 있습니다.')
+      throw new UnexpectedToolResult(texts.changed)
     }
   }
 
@@ -158,7 +180,7 @@ export class McpServers {
     const version = /(\d+)\.(\d+)\.(\d+)/.exec(stdout)?.slice(1).map(Number)
     const difference = version?.map((part, index) => part - STDIN_SINCE[index]!).find((part) => part !== 0) ?? 0
     if (!version || difference < 0) {
-      throw new Error(`MCP를 끄거나 삭제하려면 Claude Code ${STDIN_SINCE.join('.')} 이상이 필요합니다. Claude Code를 업데이트하세요.`)
+      throw new Error(`MCP를 추가하거나 끄거나 삭제하려면 Claude Code ${STDIN_SINCE.join('.')} 이상이 필요합니다. Claude Code를 업데이트하세요.`)
     }
     this.canRegister = true
   }
@@ -181,7 +203,7 @@ export class McpServers {
 
 /** 껐다 켰을 때 설정이 달라질 수 있으면 그 이유 */
 function problemOf(name: string, server: unknown): string | undefined {
-  if (!/^\w[\w-]*$/.test(name)) return 'Claude Code의 명령으로 다시 등록할 수 없는 이름입니다.'
+  if (!NAME.test(name)) return 'Claude Code의 명령으로 다시 등록할 수 없는 이름입니다.'
   const type = isObject(server) ? (server['type'] ?? 'stdio') : undefined
   const keys = typeof type === 'string' && Object.hasOwn(KEPT_KEYS, type) ? KEPT_KEYS[type]! : undefined
   if (!isObject(server) || !keys) return '앱이 모르는 형식의 MCP입니다.'

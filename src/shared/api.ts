@@ -1,5 +1,5 @@
 import type { BackupEntry, HistoryEntry } from './history'
-import type { Found, PluginHit, SkillHit } from './explore'
+import type { Found, McpHit, McpPreview, McpRequest, PluginHit, SkillHit } from './explore'
 import type { InstallPreview, InstallResult, Inspection } from './install'
 import type { Inventory } from './items'
 import type { Preset, PresetPreview } from './presets'
@@ -18,6 +18,11 @@ export interface GarageApi {
   inspect(text: string): Promise<Inspection>
   /** 깃허브 전체에서 찾는다. 검색어가 없으면 인기 있는 스킬을 보여 준다. */
   searchSkills(query: string): Promise<Found<SkillHit>>
+  /** 공식 MCP 레지스트리에서 이름으로 찾는다. */
+  searchMcp(query: string): Promise<Found<McpHit>>
+  /** 검색 결과의 id나 MCP 주소를 받는다. 아직 등록하지 않는다. */
+  previewMcp(idOrAddress: string): Promise<McpPreview>
+  installMcp(request: McpRequest): Promise<void>
   /** 등록된 마켓플레이스에서 찾는다. 검색어가 없으면 많이 설치한 순서로 보여 준다. */
   searchPlugins(query: string): Promise<Found<PluginHit>>
   /** 검색에서 고른 플러그인의 내용을 확인한다. */
