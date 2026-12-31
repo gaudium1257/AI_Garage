@@ -1,0 +1,24 @@
+# AI Garage 작업 규칙
+
+기획의 기준은 `docs/기획서.md`입니다. 화면 문구와 문서는 한국어로 씁니다.
+
+## 구조
+- `src/main`: 본체. 파일과 명령은 여기서만 다룸
+- `src/preload`: 화면에 정해 둔 요청만 전달
+- `src/renderer`: 화면
+- `src/shared`: 양쪽이 함께 쓰는 타입
+
+## 지킬 것
+- 공식 `claude` 명령이 있으면 설정 파일을 직접 고치지 않는다.
+- 설정 파일은 `src/main/safety`의 안전한 쓰기로만 고친다. 직접 `writeFile` 하지 않는다.
+- `~/.claude.json`은 읽기만 한다.
+- 테스트는 임시 폴더의 가짜 설정으로만 한다. 실제 `~/.claude`를 건드리지 않는다.
+- 개인 경로, 계정, 프로젝트 이름, 키를 코드와 테스트에 넣지 않는다.
+- MCP의 `env`와 `headers` 값은 화면과 기록으로 보내지 않는다.
+- 외부에서 받은 설명은 글자로만 표시한다. `dangerouslySetInnerHTML`을 쓰지 않는다.
+
+## 확인된 동작 (Claude Code 2.1.346)
+- `skillOverrides`의 키는 스킬 폴더 이름이다. `SKILL.md`의 `name`을 쓰면 무시된다.
+- `CLAUDE_CONFIG_DIR`을 지정하면 `.claude.json`도 그 폴더 안에 생긴다.
+- 이미 꺼진 플러그인을 끄면 종료 코드는 1이고 `alreadyInGoalState: true`가 온다. 실패가 아니다.
+- 설치되지 않은 플러그인을 꺼도 같은 응답이 온다. 먼저 목록에 있는지 확인한다.
