@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
+import type { Found, PluginHit } from '../shared/explore'
 import type { InstallPreview, InstallResult, Inspection } from '../shared/install'
 import type { Inventory, Item } from '../shared/items'
 import type { Preset, PresetPreview } from '../shared/presets'
@@ -8,6 +9,7 @@ import type { Nature, SummaryReport } from '../shared/summary'
 import type { TrashEntry } from '../shared/trash'
 import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from '../shared/updates'
 import { History, isSuperseded, publicEntry, type PresetBefore } from './history'
+import { PluginSearch } from './explore/plugins'
 import type { GitHub } from './install/github'
 import { Installer } from './install/installer'
 import { SkillRecords } from './install/records'
@@ -28,6 +30,7 @@ export class Garage {
   private readonly trash: Trash
   private readonly installer: Installer
   private readonly updater: Updater
+  private readonly plugins: PluginSearch
   private readonly summaries: Summaries
   private queue: Promise<unknown> = Promise.resolve()
   private readOnlyReason: string | undefined
@@ -47,6 +50,7 @@ export class Garage {
     this.trash = new Trash(join(dataFolder, 'trash'))
     this.summaries = new Summaries(join(dataFolder, 'summaries.json'))
     this.installer = new Installer(tool, github, this.records, join(dataFolder, 'temp', 'install'))
+    this.plugins = new PluginSearch(() => tool.availablePlugins())
     this.updater = new Updater(
       tool, github, this.records, this.trash, join(dataFolder, 'updates.json'), join(dataFolder, 'temp', 'update')
     )
@@ -114,13 +118,25 @@ export class Garage {
     return this.installer.inspect(address)
   }
 
+  searchPlugins(query: string): Promise<Found<PluginHit>> {
+    return this.plugins.search(query)
+  }
+
+  async inspectPlugin(id: string): Promise<Inspection> {
+    return this.installer.open(await this.plugins.find(id))
+  }
+
   previewInstall(token: string, key: string): Promise<InstallPreview> {
     return this.inOrder(async () => this.installer.preview(token, key, await this.tool.list()))
   }
 
   install(token: string, key: string, approval?: string): Promise<InstallResult> {
     return this.write(async () => {
-      const result = await this.installer.install(token, key, await this.tool.list(), approval)
+      const result = await this.installer.install(token, key, await this.tool.list(), approval).catch((error: unknown) => {
+        // 마켓플레이스 정보가 바뀌어 멈췄을 수 있으니 다음 검색에서는 새로 읽는다.
+        this.plugins.forget()
+        throw error
+      })
       if (result.status === 'installed') {
         const kind = key.startsWith('plugin:') ? 'plugin' : 'skill'
         const itemId = kind === 'plugin' ? key : `skill:${result.name}`

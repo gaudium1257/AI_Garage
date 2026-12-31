@@ -1,43 +1,39 @@
-import { useState, type FormEvent } from 'react'
-import type { InstallChoice, InstallPreview, Inspection } from '../../shared/install'
+import { useEffect, useState } from 'react'
+import type { InstallPreview, Inspection } from '../../shared/install'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
 import { Risks } from './Risks'
 import { KIND_NAMES, WHEN_APPLIED, formatSize, formatTime } from './view'
 
-type Busy = 'inspect' | 'preview' | 'install' | null
+interface Props {
+  found: Inspection
+  attempt: Attempt
+  refreshItems(): Promise<void>
+  close(): void
+}
 
-export function InstallScreen({ attempt, refreshItems }: { attempt: Attempt; refreshItems(): Promise<void> }) {
-  const [address, setAddress] = useState('')
-  const [found, setFound] = useState<Inspection | null>(null)
+/** 받아 둔 내용을 보여 주고, 확인을 받아 설치한다. */
+export function InstallFlow({ found, attempt, refreshItems, close }: Props) {
   const [preview, setPreview] = useState<InstallPreview | null>(null)
   const [command, setCommand] = useState<{ command: string; approval: string } | null>(null)
-  const [busy, setBusy] = useState<Busy>(null)
+  const [busy, setBusy] = useState<'preview' | 'install' | null>(null)
 
-  async function during(what: Busy, work: Parameters<Attempt>[0]) {
+  async function during(what: 'preview' | 'install', work: Parameters<Attempt>[0]) {
     setBusy(what)
     await attempt(work)
     setBusy(null)
   }
 
-  const look = (token: string, choice: InstallChoice) =>
-    during('preview', async () => setPreview(await window.garage.previewInstall(token, choice.key)))
+  const look = (key: string) =>
+    during('preview', async () => setPreview(await window.garage.previewInstall(found.token, key)))
 
-  async function inspect(event: FormEvent) {
-    event.preventDefault()
-    setFound(null)
-    setPreview(null)
-    await during('inspect', async () => {
-      const result = await window.garage.inspect(address)
-      setFound(result)
-      const [only, ...others] = result.choices
-      if (only && others.length === 0) setPreview(await window.garage.previewInstall(result.token, only.key))
-    })
-  }
+  useEffect(() => {
+    if (found.pick) void look(found.pick)
+  }, [])
 
   const install = (approval?: string) =>
     during('install', async () => {
-      if (!found || !preview) return
+      if (!preview) return
       const { choice } = preview
       const result = await window.garage.install(found.token, choice.key, approval)
       if (result.status === 'needs-approval') {
@@ -45,29 +41,18 @@ export function InstallScreen({ attempt, refreshItems }: { attempt: Attempt; ref
         return
       }
       setPreview(null)
-      if (found.choices.length === 1) setFound(null)
+      if (found.choices.length === 1) close()
       await refreshItems()
       return { text: `${result.name} ${KIND_NAMES[choice.kind]}을 설치했습니다. ${WHEN_APPLIED[choice.kind]}` }
     })
 
   return (
-    <main className="wide">
-      <h2>설치</h2>
-      <form className="address" onSubmit={inspect}>
-        <input
-          autoFocus
-          aria-label="깃허브 주소"
-          placeholder="https://github.com/계정/저장소"
-          value={address}
-          onChange={(event) => setAddress(event.target.value)}
-        />
-        <button className="act main" disabled={!address.trim() || busy !== null}>
-          {busy === 'inspect' ? '받는 중' : '내용 확인'}
-        </button>
-      </form>
-      <p className="dim">스킬이나 플러그인이 든 깃허브 저장소, 또는 그 안의 폴더 주소를 넣으세요. 확인만으로는 설치되지 않습니다.</p>
-
-      {found && (
+    <>
+      <button className="act back" disabled={busy !== null} onClick={close}>
+        검색으로 돌아가기
+      </button>
+      {found.note && <p className="problem">{found.note}</p>}
+      {found.repo ? (
         <dl className="repo">
           <dt>출처</dt>
           <dd>{found.repo.url}</dd>
@@ -80,31 +65,33 @@ export function InstallScreen({ attempt, refreshItems }: { attempt: Attempt; ref
           <dt>라이선스</dt>
           <dd>{found.repo.license ?? '표시 없음'}</dd>
         </dl>
+      ) : (
+        <p className="problem">깃허브에서 출처 정보를 받지 못했습니다. 믿을 수 있는 곳인지 직접 확인하세요.</p>
       )}
 
-      {found && preview ? (
+      {preview ? (
         <Preview
           preview={preview}
           installing={busy === 'install'}
           install={() => void install()}
           back={found.choices.length > 1 ? () => setPreview(null) : undefined}
         />
+      ) : busy === 'preview' ? (
+        <p className="dim" role="status">내용을 확인하고 있습니다.</p>
       ) : (
-        found && (
-          <ul className="records">
-            {found.choices.map((choice) => (
-              <li key={choice.key}>
-                <span>
-                  <b>{choice.name}</b> <span className="dim">{KIND_NAMES[choice.kind]}</span>
-                  <span className="dim block clamp">{choice.description}</span>
-                </span>
-                <button className="act" disabled={busy !== null} onClick={() => void look(found.token, choice)}>
-                  {choice.name} 살펴보기
-                </button>
-              </li>
-            ))}
-          </ul>
-        )
+        <ul className="records">
+          {found.choices.map((choice) => (
+            <li key={choice.key}>
+              <span>
+                <b>{choice.name}</b> <span className="dim">{KIND_NAMES[choice.kind]}</span>
+                <span className="dim block clamp">{choice.description}</span>
+              </span>
+              <button className="act" disabled={busy !== null} onClick={() => void look(choice.key)}>
+                {choice.name} 살펴보기
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
 
       {command && (
@@ -119,7 +106,7 @@ export function InstallScreen({ attempt, refreshItems }: { attempt: Attempt; ref
           <pre>{command.command}</pre>
         </Confirm>
       )}
-    </main>
+    </>
   )
 }
 

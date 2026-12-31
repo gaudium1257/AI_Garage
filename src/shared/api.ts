@@ -1,4 +1,5 @@
 import type { BackupEntry, HistoryEntry } from './history'
+import type { Found, PluginHit } from './explore'
 import type { InstallPreview, InstallResult, Inspection } from './install'
 import type { Inventory } from './items'
 import type { Preset, PresetPreview } from './presets'
@@ -15,6 +16,10 @@ export interface GarageApi {
   undo(entryId: string): Promise<void>
   /** 주소의 내용을 임시 폴더에 받아 설치할 수 있는 것을 찾는다. */
   inspect(address: string): Promise<Inspection>
+  /** 등록된 마켓플레이스에서 찾는다. 검색어가 없으면 많이 설치한 순서로 보여 준다. */
+  searchPlugins(query: string): Promise<Found<PluginHit>>
+  /** 검색에서 고른 플러그인의 내용을 확인한다. */
+  inspectPlugin(id: string): Promise<Inspection>
   previewInstall(token: string, key: string): Promise<InstallPreview>
   install(token: string, key: string, approval?: string): Promise<InstallResult>
   /** `force`가 아니면 하루에 한 번만 실제로 확인한다. */

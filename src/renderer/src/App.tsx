@@ -4,14 +4,14 @@ import type { Choice, Project, ProjectState } from '../../shared/projects'
 import type { SummaryReport } from '../../shared/summary'
 import type { UpdateReport } from '../../shared/updates'
 import { Confirm } from './Confirm'
+import { ExploreScreen } from './ExploreScreen'
 import { HistoryScreen } from './HistoryScreen'
-import { InstallScreen } from './InstallScreen'
 import { InstalledScreen } from './InstalledScreen'
 import { PresetScreen } from './PresetScreen'
 import { SettingsScreen } from './SettingsScreen'
 import { CHOICES, KIND_NAMES, KIND_OBJECTS, WHEN_APPLIED, stateName, withEnabled, type Filter } from './view'
 
-type Screen = Filter | 'install' | 'presets' | 'history' | 'settings'
+type Screen = Filter | 'explore' | 'presets' | 'history' | 'settings'
 
 export interface Notice {
   text: string
@@ -192,15 +192,15 @@ export function App() {
           </span>
         ))}
         <hr />
-        {menu('install', '설치')}
+        {menu('explore', '탐색')}
         {menu('presets', '프리셋')}
         {menu('history', '기록')}
         {menu('settings', '설정')}
       </nav>
       {screen === 'history' ? (
         <HistoryScreen undo={undo} attempt={attempt} refreshItems={refreshView} />
-      ) : screen === 'install' ? (
-        <InstallScreen attempt={attempt} refreshItems={refreshAll} />
+      ) : screen === 'explore' ? (
+        <ExploreScreen attempt={attempt} refreshItems={refreshAll} installed={new Set(inventory?.items.map((item) => item.id))} />
       ) : screen === 'presets' ? (
         <PresetScreen attempt={attempt} refreshItems={refreshView} />
       ) : screen === 'settings' ? (

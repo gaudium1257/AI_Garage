@@ -30,3 +30,4 @@
 - `claude mcp add-json <이름> - --scope user`는 설정을 표준 입력으로 받는다(2.1.327부터). Claude Code 세션 안에서는 거절되므로 `test/mcp.claude.ts`는 일반 터미널에서 실행한다. 이 제한을 피해 가지 않는다.
 - `add-json`은 모르는 항목(`cwd` 등)을 말없이 버린다. 그래서 그런 MCP는 끄지 못하게 잠근다.
 - 프로젝트의 `.mcp.json`에 있는 MCP는 `.claude/settings.local.json`의 `disabledMcpjsonServers`에 이름을 넣으면 꺼진다.
+- `claude plugin list --available --json`에 나와도 받아 둔 `marketplace.json`에 없으면 이름으로 설치할 수 없다(`not_found`). 양쪽에 있으면 `marketplace.json`에 적힌 커밋이 설치된다.

@@ -3,11 +3,12 @@ import type { Inventory, ItemKind } from '../../shared/items'
 import type { Choice } from '../../shared/projects'
 import type { TrashEntry } from '../../shared/trash'
 import type { Backups } from '../safety/backups'
-import type { Applied, CatalogPlugin, PendingCommand, ToolModule } from '../tool-module'
+import type { Applied, AvailablePlugin, CatalogPlugin, PendingCommand, ToolModule } from '../tool-module'
 import { askClaude, type RunClaude } from './cli'
-import { isObject, readConfig } from '../safety/config-file'
+import { isObject, readConfig, type JsonObject } from '../safety/config-file'
+import { availablePlugins } from './catalog'
 import { markDuplicates, type Found } from './duplicates'
-import { checkSkillName, installPlugin, installSkill } from './install'
+import { checkSkillName, installAvailable, installPlugin, installSkill } from './install'
 import { McpServers } from './mcp'
 import type { McpShelf } from './mcp-shelf'
 import type { ClaudePaths } from './paths'
@@ -170,6 +171,14 @@ export class ClaudeModule implements ToolModule {
 
   installPlugin(source: string, marketplace: string, name: string, approval?: string): Promise<PendingCommand | null> {
     return installPlugin(this.paths, this.backups, this.run, source, marketplace, name, approval)
+  }
+
+  availablePlugins(): Promise<AvailablePlugin[]> {
+    return availablePlugins(this.paths, this.run)
+  }
+
+  installAvailable(marketplace: string, name: string, entry: JsonObject, approval?: string): Promise<PendingCommand | null> {
+    return installAvailable(this.paths, this.backups, this.run, marketplace, name, entry, approval)
   }
 
   async list(): Promise<Inventory> {
