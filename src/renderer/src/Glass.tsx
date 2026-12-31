@@ -60,7 +60,7 @@ function Lens({ id, width, height, bevel, shift, soften }: LensProps) {
   )
 }
 
-/** 스위치와 이름 위의 둥근 유리가 함께 쓴다. styles.css의 크기와 맞춘다. */
+/** 이름 옆의 둥근 유리. styles.css의 크기와 맞춘다. */
 export const DiscLens = () => <Lens id="lens-disc" width={26} height={26} bevel={10} shift={9} soften={0.5} />
 
 /** 부모 안에서 지금 고른 버튼 위로 미끄러지는 유리 알약. `at`이 바뀌면 자리를 다시 잰다. */
