@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
+import { access, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { findOnPath } from '../on-path'
 import { isObject, type JsonObject } from '../safety/config-file'
 import type { PendingCommand } from '../tool-module'
@@ -55,9 +56,20 @@ export async function askClaude(run: RunClaude, prompt: string): Promise<string>
   throw new Error(typeof text === 'string' && text ? `Claude Code의 답: ${text.slice(0, 200)}` : 'Claude Code가 답하지 못했습니다.')
 }
 
-async function findClaude(): Promise<string> {
-  const path = await findOnPath('claude', ['.exe', '.cmd'], [join(homedir(), '.local', 'bin')])
+/** npm 업데이트가 중간에 끊기면 실행할 파일 없이 `claude.cmd`만 남는다. 그런 것은 건너뛴다. */
+async function hasProgram(path: string): Promise<boolean> {
+  if (!path.endsWith('.cmd')) return true
+  const text = await readFile(path, 'utf8').catch(() => '')
+  const program = [...text.matchAll(/"%(?:dp0%|~dp0)\\([^"]+)"/g)].at(-1)?.[1]
+  return !program || access(join(dirname(path), program)).then(() => true, () => false)
+}
+
+export async function findClaude(): Promise<string> {
+  const folders = [join(homedir(), '.local', 'bin')]
+  const path = await findOnPath('claude', ['.exe', '.cmd'], folders, hasProgram)
   if (path) return path
+  const broken = await findOnPath('claude', ['.cmd'], folders)
+  if (broken) throw new Error(`Claude Code의 실행 파일이 없습니다. 다시 설치하세요: ${broken}`)
   throw new Error('Claude Code를 찾지 못했습니다. 설치되어 있는지 확인하세요.')
 }
 

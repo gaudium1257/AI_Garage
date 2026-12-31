@@ -30,7 +30,10 @@ export async function realClaude(github: GitHub) {
   const work = join(root, 'work')
   await mkdir(work)
   const run = claudeRunner(work)
-  const ok = async (args: string[]) => expect(await run(args)).toMatchObject({ code: 0 })
+  const ok = async (args: string[]) => {
+    const { code, stdout, stderr } = await run(args)
+    expect(code, stderr || stdout).toBe(0)
+  }
   await ok(['plugin', 'marketplace', 'add', join(root, 'market').replaceAll('\\', '/')])
   await ok(['plugin', 'install', 'sample@garage-test'])
 
