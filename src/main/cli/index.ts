@@ -1,7 +1,7 @@
 import type { Cli, CliAction, CliReport, Need, Package } from '../../shared/clis'
 import type { Item } from '../../shared/items'
 import { KNOWN, knownCli, mainName } from './catalog'
-import { change, checkPackage, installedPackages, outdatedNpm, type InstalledPackage } from './managers'
+import { change, checkPackage, installedPackages, isNewer, type InstalledPackage } from './managers'
 import { checkCommand, Needs } from './needs'
 import { atomicWrite } from '../safety/atomic-write'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
@@ -47,10 +47,7 @@ export class Clis {
 
   /** 겹쳐 물으면 한 번만 읽는다. */
   private readPackages(checkNow = false): Promise<Listed> {
-    const listing = (!checkNow && this.listing) || Promise.all([installedPackages(this.programs), this.newerNpm(checkNow)]).then(([listed, newer]) => ({
-      ...listed,
-      packages: listed.packages.map((one) => (one.manager === 'npm' && newer[one.id] !== one.version ? { ...one, latest: newer[one.id] } : one))
-    }))
+    const listing = (!checkNow && this.listing) || this.listPackages(checkNow)
     this.listing = listing
     return listing.then((listed) => {
       // 읽는 사이에 무언가를 설치하거나 지웠으면 남겨 두지 않는다.
@@ -62,19 +59,30 @@ export class Clis {
     })
   }
 
-  /** npm에는 하루에 한 번만 묻는다. 묻지 못하면 전에 받은 답을 쓴다. */
-  private async newerNpm(checkNow: boolean): Promise<Record<string, string>> {
+  private async listPackages(checkNow: boolean): Promise<Listed> {
+    const listed = await installedPackages(this.programs)
+    // 앱이 다루는 것만 묻는다. 다른 패키지의 이름은 밖으로 보내지 않는다.
+    const known = new Set([...KNOWN.flatMap((one) => one.packages), ...Object.values(await this.added())].filter((one) => one.manager === 'npm').map((one) => one.id))
+    const latest = await this.latestNpm(listed.packages.filter((one) => one.manager === 'npm' && known.has(one.id)).map((one) => one.id), checkNow)
+    const packages = listed.packages.map((one) => {
+      const version = one.manager === 'npm' ? latest[one.id] : undefined
+      return version && isNewer(version, one.version) ? { ...one, latest: version } : one
+    })
+    return { ...listed, packages }
+  }
+
+  /** npm 저장소에는 하루에 한 번만 묻는다. 묻지 못한 것은 전에 받은 답을 쓴다. */
+  private async latestNpm(ids: string[], checkNow: boolean): Promise<Record<string, string>> {
     const saved = await readConfig(this.updatesFile).catch((): JsonObject => ({}))
     const known = isObject(saved['npm']) ? (saved['npm'] as Record<string, string>) : {}
     const age = Date.now() - Date.parse(String(saved['at']))
-    if (!this.isOnline() || (!checkNow && age >= 0 && age < DAY)) return known
-    try {
-      const npm = await outdatedNpm(this.programs)
-      await atomicWrite(this.updatesFile, JSON.stringify({ at: new Date().toISOString(), npm }, null, 2) + '\n')
-      return npm
-    } catch {
-      return known
-    }
+    const fresh = !checkNow && age >= 0 && age < DAY
+    const wanted = ids.filter((id) => !fresh || !Object.hasOwn(known, id))
+    if (wanted.length === 0 || !this.isOnline()) return known
+    const answers = await Promise.all(wanted.map(async (id) => [id, await this.programs.latest(id).catch(() => undefined)] as const))
+    const npm = { ...known, ...(Object.fromEntries(answers.filter(([, version]) => version)) as Record<string, string>) }
+    await atomicWrite(this.updatesFile, JSON.stringify({ at: fresh ? saved['at'] : new Date().toISOString(), npm }, null, 2) + '\n').catch(() => undefined)
+    return npm
   }
 
   setNeed(itemId: string, name: string, needed: boolean): Promise<void> {

@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { ClaudeModule } from '../src/main/claude'
 import { claudePaths } from '../src/main/claude/paths'
-import { parseWinget } from '../src/main/cli/managers'
+import { isNewer, parseWinget } from '../src/main/cli/managers'
 import { Garage } from '../src/main/garage'
 import { mentionedTools } from '../src/main/install/scan'
 import { Backups } from '../src/main/safety/backups'
@@ -235,14 +235,23 @@ it('새 버전을 알리고, 확인한 것만 업데이트한다. claude는 안�
 })
 
 it('npm에는 하루에 한 번만 묻고, 묻지 못하면 전에 받은 답을 쓴다', async () => {
-  const { garage, open, calls, control } = await setup({}, old())
-  const asked = () => calls.filter((call) => call.startsWith('npm outdated')).length
+  const { garage, open, calls, control, pc } = await setup({}, old())
+  const asked = () => calls.filter((call) => call === 'latest vercel').length
   const vercel = async (of: Garage, checkNow = false) => (await of.listClis(false, checkNow)).clis.find((cli) => cli.command === 'vercel')?.latest
+  pc.npm['내-비공개-패키지'] = '1.0.0'
   await vercel(garage)
+  expect(calls.filter((call) => call.startsWith('latest')).sort()).toEqual(['latest @anthropic-ai/claude-code', 'latest vercel'])
   const again = await open()
   expect(await vercel(again)).toBe('66.0.0')
   expect(asked()).toBe(1)
   control.fail = true
   expect(await vercel(again, true)).toBe('66.0.0')
   expect(asked()).toBe(2)
+})
+
+it('버전은 숫자로 비교한다', () => {
+  expect(isNewer('2.10.0', '2.9.9')).toBe(true)
+  expect(isNewer('2.9.9', '2.10.0')).toBe(false)
+  expect(isNewer('1.2', '1.2.0')).toBe(false)
+  expect(isNewer('2.0.0', '2.0.0-beta.1')).toBe(false)
 })

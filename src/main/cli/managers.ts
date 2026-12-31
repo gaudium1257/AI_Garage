@@ -27,17 +27,14 @@ export function parseNpm(text: string): InstalledPackage[] {
   )
 }
 
-/** npm으로 설치한 것 가운데 새 버전이 나온 것. 인터넷에 묻는다. */
-export async function outdatedNpm(programs: Programs): Promise<Record<string, string>> {
-  const path = await programs.find('npm')
-  if (!path) return {}
-  // 새 버전이 있으면 1로 끝난다.
-  const { stdout } = await programs.run(path, ['outdated', '--global', '--json'], 2)
-  const data: unknown = JSON.parse(stdout.trim() || '{}')
-  if (!isObject(data) || isObject(data['error'])) throw new Error('npm에서 새 버전을 확인하지 못했습니다.')
-  return Object.fromEntries(
-    Object.entries(data).flatMap(([id, one]) => (isObject(one) && typeof one['latest'] === 'string' && one['latest'] !== one['current'] ? [[id, one['latest']]] : []))
-  )
+/** `a`가 `b`보다 새 버전인지. 숫자만 차례로 비교한다. */
+export function isNewer(a: string, b: string): boolean {
+  const [left, right] = [a, b].map((version) => (version.split('-')[0]!.match(/\d+/g) ?? []).map(Number))
+  for (let i = 0; i < Math.max(left!.length, right!.length); i++) {
+    const difference = (left![i] ?? 0) - (right![i] ?? 0)
+    if (difference !== 0) return difference > 0
+  }
+  return false
 }
 
 /** 설치된 패키지 전부. 한쪽을 읽지 못해도 다른 쪽은 돌려준다. */

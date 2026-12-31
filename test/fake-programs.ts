@@ -15,6 +15,11 @@ export function fakePrograms(start: Partial<FakePc> = {}) {
   const control = { fail: false, appears: true }
   const calls: string[] = []
   const programs: Programs = {
+    latest: async (id) => {
+      calls.push(`latest ${id}`)
+      if (control.fail) throw new Error('연결 없음')
+      return pc.store[id]?.version
+    },
     refresh: async () => void calls.push('PATH 새로 읽기'),
     find: async (command) => (Object.hasOwn(pc.commands, command) ? `C:\\fake\\${command}.exe` : undefined),
     run: async (path, args) => {
@@ -26,11 +31,6 @@ export function fakePrograms(start: Partial<FakePc> = {}) {
       }
       if (command === 'npm' && args[0] === 'ls') {
         return reply(JSON.stringify({ dependencies: Object.fromEntries(Object.entries(pc.npm).map(([id, version]) => [id, { version }])) }), 1)
-      }
-      if (command === 'npm' && args[0] === 'outdated') {
-        if (control.fail) return reply('{"error":{"code":"ENOTFOUND"}}', 1)
-        const newer = Object.entries(pc.npm).filter(([id, version]) => pc.store[id] && pc.store[id].version !== version)
-        return reply(newer.length ? JSON.stringify(Object.fromEntries(newer.map(([id, current]) => [id, { current, latest: pc.store[id]!.version }]))) : '', newer.length ? 1 : 0)
       }
       if (command === 'winget' || command === 'npm') {
         const id = command === 'npm' ? args[args[0] === 'view' ? 1 : 2]!.replace(/(?<=.)@latest$/, '') : args[args.indexOf('--id') + 1]!
