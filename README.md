@@ -1,6 +1,6 @@
 # AI Garage
 
-Claude Code의 스킬, 플러그인, MCP, CLI를 한 화면에서 보고, 켜고 끄고, 설치하고 지우는 Windows 앱입니다. 개발 중입니다.
+Claude Code와 Codex의 스킬, 플러그인, MCP, 그리고 CLI를 한 화면에서 보고, 켜고 끄고, 설치하고 지우는 Windows 앱입니다. 개발 중입니다.
 
 - **한눈에 보기**: PC에 설치된 것과 하는 일을 한국어로 보여 줍니다.
 - **스위치로 켜고 끄기**: PC 전체나 프로젝트별로 정하고, 조합은 프리셋으로 저장합니다.
@@ -9,7 +9,7 @@ Claude Code의 스킬, 플러그인, MCP, CLI를 한 화면에서 보고, 켜고
 
 사용 방법은 [사용 설명서](docs/사용설명서.md)에 있습니다. 문제는 [여기](https://github.com/gaudium1257/AI_Garage/issues/new/choose)로 알려 주세요.
 
-Anthropic이 만들거나 보증하는 앱이 아닙니다. Claude와 Claude Code는 Anthropic의 상표입니다.
+Anthropic이나 OpenAI가 만들거나 보증하는 앱이 아닙니다. Claude와 Claude Code는 Anthropic의, Codex는 OpenAI의 상표입니다.
 
 ## 필요한 것
 

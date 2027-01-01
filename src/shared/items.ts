@@ -34,6 +34,8 @@ export interface Item {
 }
 
 export interface Inventory {
+  /** 이 PC에 Codex가 있는지 */
+  codex?: boolean
   items: Item[]
   /** 일부를 읽지 못해도 나머지는 보여 준다. */
   problems: { kind: ItemKind; message: string; tool?: 'codex' }[]

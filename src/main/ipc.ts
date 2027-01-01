@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { NATURES } from '../shared/summary'
 import type { Package } from '../shared/clis'
+import type { Tool } from '../shared/install'
 import type { GarageApi, Page, Reply } from '../shared/api'
 import type { Garage } from './garage'
 import { isObject } from './safety/config-file'
@@ -23,13 +24,15 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
     installMcp: async (request) => {
       if (!isObject(request) || !isObject(request['values'])) throw new Error('잘못된 요청입니다.')
       const values = Object.fromEntries(Object.entries(request['values']).map(([key, value]) => [key, text(value)]))
-      return garage.installMcp({ id: text(request['id']), option: text(request['option']), name: text(request['name']), values })
+      return garage.installMcp({ id: text(request['id']), option: text(request['option']), name: text(request['name']), values, tools: toolsOf(request['tools']) })
     },
     searchPlugins: (query) => garage.searchPlugins(text(query)),
     inspectPlugin: (id) => garage.inspectPlugin(text(id)),
     previewInstall: (token, key) => garage.previewInstall(text(token), text(key)),
-    install: (token, key, approval) =>
-      garage.install(text(token), text(key), optional(approval)),
+    install: (token, key, approval, tools) =>
+      garage.install(text(token), text(key), optional(approval), toolsOf(tools)),
+    codexFit: (itemId) => garage.codexFit(text(itemId)),
+    copySkill: (itemId) => garage.copySkill(text(itemId)),
     updates: (force) => garage.updates(flag(force)),
     linkSource: (itemId, address) => garage.linkSource(text(itemId), text(address)),
     previewUpdate: (itemId) => garage.previewUpdate(text(itemId)),
@@ -134,6 +137,12 @@ function packageOf(value: unknown): Package {
   const manager = isObject(value) ? value['manager'] : undefined
   if (!isObject(value) || (manager !== 'winget' && manager !== 'npm')) throw new Error('잘못된 요청입니다.')
   return { manager, id: text(value['id']) }
+}
+
+function toolsOf(value: unknown): Tool[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length === 0 || !value.every((one): one is Tool => one === 'claude' || one === 'codex')) throw new Error('잘못된 요청입니다.')
+  return [...new Set(value)]
 }
 
 const optional = (value: unknown): string | undefined => (value === undefined ? undefined : text(value))

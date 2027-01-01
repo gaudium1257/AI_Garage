@@ -2,7 +2,7 @@ import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
 import type { Found, McpHit, McpPreview, McpRequest, PluginHit, SkillHit } from '../shared/explore'
-import type { InstallPreview, InstallResult, Inspection } from '../shared/install'
+import type { CodexFit, InstallPreview, InstallResult, Inspection, Tool } from '../shared/install'
 import type { CliAction, CliReport, Package } from '../shared/clis'
 import { isCodex, pairsOf, type Inventory, type Item } from '../shared/items'
 import type { Preset, PresetPreview } from '../shared/presets'
@@ -13,7 +13,9 @@ import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from '..
 import { History, isSuperseded, publicEntry, type PresetBefore } from './history'
 import { Clis } from './cli'
 import { realPrograms, type Programs } from './cli/programs'
-import type { CodexModule } from './codex'
+import { codexServerOf, type CodexModule } from './codex'
+import { codexFit } from './codex/compat'
+import { mcpFinder } from './cli/needs'
 import { PluginSearch } from './explore/plugins'
 import { McpRegistry } from './explore/registry'
 import type { GitHub } from './install/github'
@@ -37,6 +39,9 @@ export class Garage {
   private readonly trash: Trash
   private readonly installer: Installer
   private readonly updater: Updater
+  /** Codex에 설치한 스킬의 출처와 업데이트. Claude Code의 것과 따로 바뀐다. */
+  private readonly codexRecords: SkillRecords
+  private readonly codexUpdater?: Updater
   private readonly plugins: PluginSearch
   private readonly summaries: Summaries
   private readonly clis: Clis
@@ -66,14 +71,27 @@ export class Garage {
     this.updater = new Updater(
       tool, github, this.records, this.trash, join(dataFolder, 'updates.json'), join(dataFolder, 'temp', 'update')
     )
+    this.codexRecords = new SkillRecords(join(dataFolder, 'codex-skills.json'))
+    if (codex) {
+      const skillsOnly = {
+        skillFolder: (id: string) => codex.skillFolder(id),
+        installSkill: (from: string, name: string) => codex.installSkill(from, name),
+        refreshedPlugins: async () => [],
+        updatePlugin: () => Promise.reject(new Error('Codex의 플러그인은 Codex의 /plugins에서 업데이트하세요.'))
+      }
+      this.codexUpdater = new Updater(
+        skillsOnly, github, this.codexRecords, this.trash, join(dataFolder, 'codex-updates.json'), join(dataFolder, 'temp', 'codex-update'), undefined, 'codex'
+      )
+    }
   }
 
   list(): Promise<Inventory> {
     return this.inOrder(async () => {
       const inventory = await this.everything()
-      const records = await this.records.all()
+      const [records, codexRecords] = [await this.records.all(), await this.codexRecords.all()]
       for (const item of inventory.items) {
-        const record = item.kind === 'skill' && !item.partOf ? records[item.id.slice('skill:'.length)] : undefined
+        const from = isCodex(item.id) ? codexRecords : records
+        const record = item.kind === 'skill' && !item.partOf ? from[item.id.replace(/^(codex:)?skill:/, '')] : undefined
         if (record) item.source = `https://github.com/${record.owner}/${record.repo}`
       }
       this.shown = new Map(inventory.items.map((item) => [item.id, item]))
@@ -84,7 +102,7 @@ export class Garage {
   /** Claude Code의 것 뒤에 Codex의 것을 붙인다. Codex가 없으면 Claude Code의 것만 있다. */
   private async everything(): Promise<Inventory> {
     const [claude, codex] = await Promise.all([this.tool.list(), this.codex?.list()])
-    return { items: [...claude.items, ...(codex?.items ?? [])], problems: [...claude.problems, ...(codex?.problems ?? [])] }
+    return { codex: Boolean(codex), items: [...claude.items, ...(codex?.items ?? [])], problems: [...claude.problems, ...(codex?.problems ?? [])] }
   }
 
   /** 항목을 켜고 끄는 도구 */
@@ -171,8 +189,18 @@ export class Garage {
   installMcp(request: McpRequest): Promise<void> {
     return this.write(async () => {
       const name = request.name.trim()
-      await this.tool.installMcp(name, this.registry.build(request))
-      await this.history.add({ itemId: `mcp:${name}`, kind: 'mcp', name, action: 'install' })
+      const server = this.registry.build(request)
+      const tools = request.tools ?? ['claude']
+      // 한쪽에만 추가되고 멈추지 않도록, 옮길 수 있는 설정인지 먼저 본다.
+      if (tools.includes('codex')) codexServerOf(server)
+      if (tools.includes('claude')) {
+        await this.tool.installMcp(name, server)
+        await this.history.add({ itemId: `mcp:${name}`, kind: 'mcp', name, action: 'install' })
+      }
+      if (tools.includes('codex')) {
+        await this.needCodex().installMcp(name, server).catch((error: unknown) => Promise.reject(tools.includes('claude') ? onlyClaude(error) : error))
+        await this.history.add({ itemId: `codex:mcp:${name}`, kind: 'mcp', name, action: 'install' })
+      }
     })
   }
 
@@ -185,11 +213,60 @@ export class Garage {
   }
 
   previewInstall(token: string, key: string): Promise<InstallPreview> {
-    return this.inOrder(async () => this.installer.preview(token, key, await this.tool.list()))
+    return this.inOrder(async () => {
+      const [claude, codex] = await Promise.all([this.tool.list(), this.codex?.list()])
+      const preview = await this.installer.preview(token, key, claude)
+      const skill = codex && (await this.installer.skill(token, key))
+      if (!skill) return preview
+      return { ...preview, codex: { ...(await codexFit(skill.folder, mcpFinder(codex.items))), conflict: codexConflict(skill.name, codex) } }
+    })
   }
 
-  install(token: string, key: string, approval?: string): Promise<InstallResult> {
+  codexFit(itemId: string): Promise<CodexFit> {
+    return this.inOrder(async () => {
+      const folder = this.shown.get(itemId)?.folder
+      if (!folder) throw new Error('스킬을 찾지 못했습니다. 목록을 새로 고치세요.')
+      return codexFit(folder, mcpFinder(this.items.filter((item) => isCodex(item.id))))
+    })
+  }
+
+  /** 한 도구에만 있는 스킬을 다른 도구에도 복사한다. 그 뒤로는 서로 따로다. */
+  copySkill(itemId: string): Promise<void> {
     return this.write(async () => {
+      const codex = this.needCodex()
+      const toClaude = isCodex(itemId)
+      const { name: key, folder } = await (toClaude ? codex : this.tool).skillFolder(itemId)
+      const name = key.split('/').at(-1)!
+      const conflict = toClaude ? undefined : codexConflict(name, await codex.list())
+      if (conflict) throw new Error(conflict)
+      // 링크로 연결된 스킬이면 링크가 아니라 내용을 복사한다.
+      await (toClaude ? this.tool : codex).installSkill(await realpath(folder), name)
+      const [from, to] = toClaude ? [this.codexRecords, this.records] : [this.records, this.codexRecords]
+      await to.set(name, (await from.all())[key])
+      await this.history.add({ itemId: `${toClaude ? '' : 'codex:'}skill:${name}`, kind: 'skill', name, action: 'install' })
+    })
+  }
+
+  private async installToCodex(token: string, key: string): Promise<void> {
+    const { name, folder, record } = (await this.installer.skill(token, key))!
+    await this.needCodex().installSkill(folder, name)
+    await this.codexRecords.set(name, record)
+    await this.codexUpdater?.setStatus(`codex:skill:${name}`, undefined)
+    await this.history.add({ itemId: `codex:skill:${name}`, kind: 'skill', name, action: 'install' })
+  }
+
+  install(token: string, key: string, approval?: string, tools: Tool[] = ['claude']): Promise<InstallResult> {
+    return this.write(async () => {
+      if (tools.includes('codex')) {
+        const skill = await this.installer.skill(token, key)
+        if (!skill) throw new Error('Codex에는 스킬만 설치할 수 있습니다. 플러그인은 Codex의 /plugins에서 설치하세요.')
+        const conflict = codexConflict(skill.name, await this.needCodex().list())
+        if (conflict) throw new Error(conflict)
+        if (!tools.includes('claude')) {
+          await this.installToCodex(token, key)
+          return { status: 'installed', name: skill.name }
+        }
+      }
       const result = await this.installer.install(token, key, await this.tool.list(), approval).catch((error: unknown) => {
         // 마켓플레이스 정보가 바뀌어 멈췄을 수 있으니 다음 검색에서는 새로 읽는다.
         this.plugins.forget()
@@ -200,6 +277,7 @@ export class Garage {
         const itemId = kind === 'plugin' ? key : `skill:${result.name}`
         await this.updater.setStatus(itemId, undefined)
         await this.history.add({ itemId, kind, name: result.name, action: 'install' })
+        if (tools.includes('codex')) await this.installToCodex(token, key).catch((error: unknown) => Promise.reject(onlyClaude(error)))
       }
       return result
     })
@@ -241,31 +319,44 @@ export class Garage {
         throw new Error('Claude Code의 스킬이 이 폴더를 함께 쓰고 있습니다. 삭제하면 그쪽도 망가지므로, Claude Code의 스킬을 먼저 삭제하세요.')
       }
     }
-    await this.trash.put(folder, name, undefined, false, 'codex')
+    await this.codexUpdater?.setStatus(itemId, undefined)
+    await this.trash.put(folder, name, (await this.codexRecords.all())[name], false, 'codex')
+    await this.codexRecords.set(name, undefined)
     await this.history.add({ itemId, kind: 'skill', name: this.nameOf(itemId, name), action: 'remove' })
   }
 
   /** 인터넷이 없으면 확인하지 않고 저장해 둔 결과를 돌려준다. 확인하는 동안에도 스위치는 쓸 수 있다. */
   updates(force: boolean): Promise<UpdateReport> {
-    if (this.isOnline()) return this.updater.report(force, (work) => this.inOrder(work))
+    if (this.isOnline()) return this.allUpdates((updater) => updater.report(force, (work) => this.inOrder(work)))
     if (force) return Promise.reject(new Error('인터넷에 연결되어 있지 않아 확인하지 못했습니다.'))
-    return this.updater.saved()
+    return this.allUpdates((updater) => updater.saved())
+  }
+
+  private async allUpdates(ask: (updater: Updater) => Promise<UpdateReport>): Promise<UpdateReport> {
+    const [claude, codex] = await Promise.all([ask(this.updater), this.codexUpdater && ask(this.codexUpdater)])
+    return { ...claude, statuses: { ...claude.statuses, ...codex?.statuses } }
+  }
+
+  private updaterOf(itemId: string): Updater {
+    if (!isCodex(itemId)) return this.updater
+    if (!this.codexUpdater) throw new Error('Codex를 쓸 수 없습니다.')
+    return this.codexUpdater
   }
 
   linkSource(itemId: string, address: string): Promise<UpdateStatus> {
-    return this.write(() => this.updater.link(itemId, address))
+    return this.write(() => this.updaterOf(itemId).link(itemId, address))
   }
 
   previewUpdate(itemId: string): Promise<UpdatePreview> {
-    return this.inOrder(() => this.updater.preview(itemId))
+    return this.inOrder(() => this.updaterOf(itemId).preview(itemId))
   }
 
   update(itemId: string, approval?: string): Promise<UpdateResult> {
     return this.write(async () => {
-      const result = await this.updater.apply(itemId, approval)
+      const result = await this.updaterOf(itemId).apply(itemId, approval)
       if (result.status === 'updated') {
         const kind = itemId.startsWith('plugin:') ? 'plugin' : 'skill'
-        await this.history.add({ itemId, kind, name: this.nameOf(itemId, itemId.slice(kind.length + 1)), action: 'update' })
+        await this.history.add({ itemId, kind, name: this.nameOf(itemId, itemId.slice(itemId.lastIndexOf(`${kind}:`) + kind.length + 1)), action: 'update' })
       }
       return result
     })
@@ -317,7 +408,7 @@ export class Garage {
 
   /** 받아 둔 임시 파일을 지운다. */
   async dispose(): Promise<void> {
-    await Promise.all([this.installer.dispose(), this.updater.dispose()])
+    await Promise.all([this.installer.dispose(), this.updater.dispose(), this.codexUpdater?.dispose()])
   }
 
   /** 몇 초 걸리므로 다른 작업을 막지 않는다. 마지막으로 보여 준 목록을 기준으로 한다. */
@@ -369,7 +460,9 @@ export class Garage {
       }
       const { name, tool } = await this.trash.meta(trashId)
       if (tool === 'codex') {
-        await this.trash.restore(trashId, this.needCodex().skillPlace(name))
+        const record = await this.trash.restore(trashId, this.needCodex().skillPlace(name))
+        if (record) await this.codexRecords.set(name, record)
+        await this.codexUpdater?.setStatus(`codex:skill:${name}`, undefined)
         await this.history.add({ itemId: `codex:skill:${name}`, kind: 'skill', name: name.split('/').at(-1)!, action: 'restore' })
         return
       }
@@ -558,6 +651,17 @@ export class Garage {
     this.queue = result.catch(() => undefined)
     return result
   }
+}
+
+const onlyClaude = (error: unknown): Error =>
+  new Error(`Claude Code에는 넣었지만 Codex에는 넣지 못했습니다. ${error instanceof Error ? error.message : String(error)}`)
+
+/** Codex에 같은 이름의 스킬이 있으면 그 이유 */
+function codexConflict(name: string, codex: Inventory | null): string | undefined {
+  if (!codex) return '이 PC에 Codex가 없습니다.'
+  if (codex.problems.some((problem) => problem.kind === 'skill')) return 'Codex의 목록을 읽지 못해 이름이 겹치는지 확인할 수 없습니다.'
+  const exists = codex.items.some((item) => item.kind === 'skill' && !item.partOf && item.name.toLowerCase() === name.toLowerCase())
+  return exists ? '이름이 같은 스킬이 Codex에 이미 있습니다. 기존 것을 먼저 삭제하세요.' : undefined
 }
 
 /** 같은 이름이 두 도구에 있을 수 있어 Codex의 것은 표시한다. */

@@ -11,7 +11,7 @@ import type { AvailablePlugin, ToolModule } from '../tool-module'
 import type { GitHub, RepoAddress } from './github'
 import type { Pasted } from './pasted'
 import { pluginContent, remoteSource } from './plugin-content'
-import { fingerprint, type SkillRecords } from './records'
+import { fingerprint, type SkillRecord, type SkillRecords } from './records'
 import { filesIn, findSkills, mentionedTools, risksOf, sizeOf, type FoundSkill } from './scan'
 
 interface PluginChoice {
@@ -114,19 +114,28 @@ export class Installer {
         : await this.tool.installAvailable(marketplace, choice.name, entry, approval)
       return command ? { status: 'needs-approval', ...command } : { status: 'installed', name: choice.name }
     }
-    const skill = session.skills.get(key)!
-    const { address, repo: { owner, repo }, sha } = session.from!
+    const { folder, record } = (await this.skill(token, key))!
     // 기록을 먼저 남긴다. 설치에 실패하면 지운다.
-    await this.records.set(choice.name, {
-      owner, repo, ref: address.ref, path: skill.path, sha, files: await fingerprint(skill.folder)
-    })
+    await this.records.set(choice.name, record)
     try {
-      await this.tool.installSkill(skill.folder, choice.name)
+      await this.tool.installSkill(folder, choice.name)
     } catch (error) {
       await this.records.set(choice.name, undefined)
       throw error
     }
     return { status: 'installed', name: choice.name }
+  }
+
+  /** 받아 둔 스킬과 그 출처. 플러그인이면 없다. */
+  async skill(token: string, key: string): Promise<{ name: string; folder: string; record: SkillRecord } | undefined> {
+    const session = this.current(token)
+    const skill = session.skills.get(key)
+    if (!skill || !session.from) return undefined
+    const { address, repo: { owner, repo }, sha } = session.from
+    return {
+      name: choiceOf(session, key).name, folder: skill.folder,
+      record: { owner, repo, ref: address.ref, path: skill.path, sha, files: await fingerprint(skill.folder) }
+    }
   }
 
   /** 받아 둔 임시 파일을 지운다. */

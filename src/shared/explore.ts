@@ -1,4 +1,4 @@
-import type { RepoInfo } from './install'
+import type { RepoInfo, Tool } from './install'
 
 /** 찾은 것 가운데 앞쪽 일부. 설명은 외부에서 받은 글이라 화면에서는 글자로만 표시한다. */
 export interface Found<T> {
@@ -74,4 +74,6 @@ export interface McpRequest {
   option: string
   name: string
   values: Record<string, string>
+  /** 추가할 도구. 없으면 Claude Code */
+  tools?: Tool[]
 }

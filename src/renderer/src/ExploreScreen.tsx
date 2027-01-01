@@ -17,9 +17,11 @@ interface Props {
   refreshItems(): Promise<void>
   /** 이미 설치된 것들의 id와 출처 주소. 모두 소문자 */
   installed: ReadonlySet<string>
+  /** 이 PC에 Codex가 있는지 */
+  codex: boolean
 }
 
-export function ExploreScreen({ attempt, refreshItems, installed }: Props) {
+export function ExploreScreen({ attempt, refreshItems, installed, codex }: Props) {
   const [tab, setTab] = useState<Tab>('skill')
   const [pluginSeen, setPluginSeen] = useState(false)
   const [open, setOpen] = useState<Inspection | null>(null)
@@ -59,7 +61,7 @@ export function ExploreScreen({ attempt, refreshItems, installed }: Props) {
       {open && (
         <InstallFlow key={open.token} found={open} attempt={attempt} refreshItems={refreshItems} close={() => setOpen(null)} />
       )}
-      {mcp && <McpFlow preview={mcp} attempt={attempt} refreshItems={refreshItems} close={() => setMcp(null)} />}
+      {mcp && <McpFlow codex={codex} preview={mcp} attempt={attempt} refreshItems={refreshItems} close={() => setMcp(null)} />}
       {/* 살펴보고 돌아왔을 때 검색 결과가 남아 있도록 숨기기만 한다. */}
       <div hidden={looking}>
         <div className="tabs" role="group" aria-label="찾을 곳">

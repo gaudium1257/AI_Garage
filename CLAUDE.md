@@ -32,6 +32,14 @@
 - 프로젝트의 `.mcp.json`에 있는 MCP는 `.claude/settings.local.json`의 `disabledMcpjsonServers`에 이름을 넣으면 꺼진다.
 - `claude plugin list --available --json`에 나와도 받아 둔 `marketplace.json`에 없으면 이름으로 설치할 수 없다(`not_found`). 양쪽에 있으면 `marketplace.json`에 적힌 커밋이 설치된다.
 
+## 확인된 동작 (Codex 0.180.0)
+- 읽고 바꾸는 일은 모두 `codex app-server`로 한다. `config.toml`을 직접 고치지 않는다. 주석과 순서가 그대로 남는다.
+- 오류 글에 설정 파일의 내용이 섞일 수 있어 화면과 기록에 옮기지 않는다.
+- `skills/list`의 위치는 링크를 따라간 원본이다. 개인 스킬 폴더 밖이면 삭제하지 않는다.
+- 개인 스킬 폴더(`~/.agents/skills`)는 `USERPROFILE`이나 `HOME`을 바꿔도 실제 사용자 폴더에서 찾는다. 시험할 때는 `CODEX_HOME`의 `skills`를 쓴다.
+- `config/read`의 `config`에는 기본값이 섞여 있다. 적힌 그대로는 `layers`의 `user`에 있다.
+- 값에 `null`을 쓰면 항목이 지워진다. MCP 항목을 지우면 그 위의 주석도 함께 지워진다.
+
 ## 확인된 동작 (winget 1.30, npm 11)
 - `winget`의 출력은 Windows 언어마다 다르고 JSON이 없다. 제목을 읽지 말고 패키지 이름과 버전의 모양으로 찾는다. `list --source winget`은 약 5초 걸린다.
 - `npm ls -g --json`은 관계없는 문제로도 1로 끝난다. 읽을 수 있으면 쓴다.

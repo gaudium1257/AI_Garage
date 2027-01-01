@@ -5,18 +5,21 @@ import { ClaudeModule } from '../src/main/claude'
 import { McpShelf } from '../src/main/claude/mcp-shelf'
 import { claudePaths } from '../src/main/claude/paths'
 import { CodexModule } from '../src/main/codex'
+import { codexServerOf } from '../src/main/codex'
+import { codexFit } from '../src/main/codex/compat'
+import { McpRegistry } from '../src/main/explore/registry'
 import { Garage } from '../src/main/garage'
 import { Backups } from '../src/main/safety/backups'
 import { pairsOf } from '../src/shared/items'
 import { fakeCodex } from './fake-codex'
-import { fakeGitHub } from './fake-github'
+import { fakeGitHub, type FakeRepo } from './fake-github'
 import { fakeHome } from './fake-home'
 import { fakeCipher } from './fake-mcp'
 
 const skill = (description = '시험') => `---\nname: x\n${description && `description: ${description}\n`}---\n본문`
 const server = { command: 'C:\\bin\\run.exe', args: ['--key', 'secret1'], env: { KEY: 'secret2' }, cwd: 'C:/x' }
 
-async function setup(config: object = {}) {
+async function setup(config: object = {}, repos: Record<string, FakeRepo> = {}) {
   const root = await fakeHome({
     'claude/settings.json': {},
     'claude/skills/both/SKILL.md': skill(),
@@ -31,7 +34,8 @@ async function setup(config: object = {}) {
   const backups = new Backups(join(data, 'backups'))
   const claude = new ClaudeModule(claudePaths(join(root, 'claude')), async () => ({ code: 0, stdout: '[]', stderr: '' }), backups)
   const module = new CodexModule(codex.paths, codex.withCodex, backups, data, new McpShelf(join(data, 'codex-mcp.json'), fakeCipher))
-  const garage = new Garage(claude, backups, data, fakeGitHub({}).github, undefined, undefined, undefined, module)
+  const registry = new McpRegistry(() => Promise.reject(new Error('연결 없음')))
+  const garage = new Garage(claude, backups, data, fakeGitHub(repos).github, undefined, registry, undefined, module)
   const exists = (path: string) => access(join(root, path)).then(() => true, () => false)
   return { root, data, garage, codex, exists }
 }
@@ -142,4 +146,60 @@ it('플러그인을 지우고, 프리셋은 두 도구의 상태를 함께 되�
   expect((await codex.config()).off).toHaveLength(1)
   await garage.remove('codex:plugin:p@m', false)
   expect((await codex.config()).plugins).toEqual({})
+})
+
+it.each([[['claude', 'codex'], true, true], [['codex'], false, true], [['claude'], true, false]] as const)('스킬을 고른 곳(%s)에 설치하고 출처를 기억한다', async (tools, claude, codex) => {
+  const { garage, exists } = await setup({}, { 'o/r': { files: { 'skills/new/SKILL.md': skill() } } })
+  const { token, pick } = await garage.inspect('o/r')
+  expect((await garage.previewInstall(token, pick!)).codex).toEqual({ usable: true, reasons: [], conflict: undefined })
+  await garage.install(token, pick!, undefined, [...tools])
+  expect([await exists('claude/skills/new/SKILL.md'), await exists('agents/skills/new/SKILL.md')]).toEqual([claude, codex])
+  const sources = (await garage.list()).items.filter((item) => item.source === 'https://github.com/o/r').map((item) => item.id)
+  expect(sources.sort()).toEqual([codex && 'codex:skill:new', claude && 'skill:new'].filter(Boolean))
+  const { statuses } = await garage.updates(true)
+  expect(Object.keys(statuses).sort()).toEqual(sources)
+})
+
+it('Codex에 같은 이름이 있으면 어느 쪽에도 설치하지 않는다', async () => {
+  const { garage, exists } = await setup({}, { 'o/r': { files: { 'skills/old/SKILL.md': skill() } } })
+  const { token, pick } = await garage.inspect('o/r')
+  expect((await garage.previewInstall(token, pick!)).codex?.conflict).toContain('이미')
+  await expect(garage.install(token, pick!, undefined, ['claude', 'codex'])).rejects.toThrow('이미')
+  expect(await exists('claude/skills/old')).toBe(false)
+})
+
+it('한쪽에만 있는 스킬을 다른 쪽에 복사한다', async () => {
+  const { garage, exists } = await setup()
+  await garage.copySkill('codex:skill::codex/old')
+  expect(await exists('claude/skills/old/SKILL.md')).toBe(true)
+  await expect(garage.copySkill('skill:both')).rejects.toThrow('이미')
+  await garage.remove('codex:skill:both', false)
+  await garage.copySkill('skill:both')
+  expect(await exists('agents/skills/both/SKILL.md')).toBe(true)
+})
+
+it('MCP를 Codex의 모양으로 바꿔 추가하고, 옮길 수 없으면 아무 데도 추가하지 않는다', async () => {
+  const { garage, codex } = await setup()
+  const request = { id: 'https://example.test/mcp', option: 'remote-0', name: 'new', values: { 'header-Authorization': 'Bearer secret4' }, tools: ['codex' as const] }
+  await garage.installMcp(request)
+  expect((await codex.config()).mcp_servers?.['new']).toEqual({ url: 'https://example.test/mcp', http_headers: { Authorization: 'Bearer secret4' } })
+  await expect(garage.installMcp(request)).rejects.toThrow('이미')
+  expect(JSON.stringify(await garage.listHistory())).not.toContain('secret')
+  expect(() => codexServerOf({ type: 'sse', url: 'https://x.test' })).toThrow('SSE')
+  expect(codexServerOf({ type: 'stdio', command: 'x', args: [], env: { A: 'b' } })).toEqual({ command: 'x', args: [], env: { A: 'b' } })
+})
+
+it('Codex에서 안 될 수 있는 이유를 찾는다', async () => {
+  const root = await fakeHome({
+    'plain/SKILL.md': skill(),
+    'none/SKILL.md': '본문',
+    'many/SKILL.md': '---\ndescription: x\nhooks:\n  Stop: []\n---\nAskUserQuestion $ARGUMENTS ~/.claude/x mcp__unity__a mcp__known__b\n!`git status`'
+  })
+  const fit = (name: string) => codexFit(join(root, name), (mcp) => mcp === 'known')
+  expect(await fit('plain')).toEqual({ usable: true, reasons: [] })
+  expect((await fit('none')).usable).toBe(false)
+  const { usable, reasons } = await fit('many')
+  expect(usable).toBe(true)
+  expect(reasons).toHaveLength(6)
+  expect(reasons.at(-1)).toMatch(/: unity$/)
 })

@@ -1,5 +1,6 @@
 import { lstat, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { CODEX } from '../../shared/items'
 import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from '../../shared/updates'
 import { atomicWrite } from '../safety/atomic-write'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
@@ -29,13 +30,15 @@ export class Updater {
   private readonly touched = new Set<string>()
 
   constructor(
-    private readonly tool: ToolModule,
+    private readonly tool: Pick<ToolModule, 'skillFolder' | 'installSkill' | 'refreshedPlugins' | 'updatePlugin'>,
     private readonly github: GitHub,
     private readonly records: SkillRecords,
     private readonly trash: Trash,
     private readonly file: string,
     private readonly temporary: string,
-    private readonly now: () => Date = () => new Date()
+    private readonly now: () => Date = () => new Date(),
+    /** Codex의 스킬을 맡으면 'codex' */
+    private readonly side?: 'codex'
   ) {}
 
   /**
@@ -66,7 +69,7 @@ export class Updater {
       }
     }
     for (const [name, record] of Object.entries(records)) {
-      await check(`skill:${name}`, () => this.checkSkill(record))
+      await check(`${this.side ? CODEX : ''}skill:${name}`, () => this.checkSkill(record))
     }
     for (const plugin of await this.tool.refreshedPlugins()) {
       await check(`plugin:${plugin.id}`, () => this.checkPlugin(plugin))
@@ -135,7 +138,7 @@ export class Updater {
       await this.github.download(address, sha, root)
       const start = resolve(root, address.path ?? '.')
       const found = await findSkills(start, address.path?.split('/').at(-1) ?? repo.repo).catch(() => [])
-      const match = found.find((skill) => skill.name === name) ?? (found.length === 1 ? found[0] : undefined)
+      const match = found.find((skill) => skill.name === name.split('/').at(-1)) ?? (found.length === 1 ? found[0] : undefined)
       if (!match) throw new Error(`이 주소에서 ${name} 스킬을 찾지 못했습니다. 스킬이 든 폴더의 주소를 넣어 주세요.`)
       const files = await fingerprint(folder)
       const same = isSame(compare(files, await fingerprint(match.folder)))
@@ -198,7 +201,7 @@ export class Updater {
     if (pending.skill) {
       const { name, folder } = await this.tool.skillFolder(itemId)
       const records = await this.records.all()
-      const old = await this.trash.put(folder, name, records[name], true)
+      const old = await this.trash.put(folder, name, records[name], true, this.side)
       try {
         await this.tool.installSkill(pending.skill.folder, name)
       } catch (error) {

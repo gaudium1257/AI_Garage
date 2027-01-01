@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { InstallPreview, Inspection } from '../../shared/install'
+import type { InstallPreview, Inspection, Tool } from '../../shared/install'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
 import { Description } from './Description'
 import { Risks } from './Risks'
-import { KIND_NAMES, WHEN_APPLIED, formatSize, formatTime } from './view'
+import { CodexReasons, ToolChoice } from './ToolChoice'
+import { KIND_NAMES, appliedTo, formatSize, formatTime } from './view'
 
 interface Props {
   found: Inspection
@@ -17,6 +18,7 @@ interface Props {
 export function InstallFlow({ found, attempt, refreshItems, close }: Props) {
   const [preview, setPreview] = useState<InstallPreview | null>(null)
   const [command, setCommand] = useState<{ command: string; approval: string } | null>(null)
+  const [tools, setTools] = useState<Tool[]>(['claude'])
   const [busy, setBusy] = useState<'preview' | 'install' | null>(null)
 
   async function during(what: 'preview' | 'install', work: Parameters<Attempt>[0]) {
@@ -26,7 +28,10 @@ export function InstallFlow({ found, attempt, refreshItems, close }: Props) {
   }
 
   const look = (key: string) =>
-    during('preview', async () => setPreview(await window.garage.previewInstall(found.token, key)))
+    during('preview', async () => {
+      setTools(['claude'])
+      setPreview(await window.garage.previewInstall(found.token, key))
+    })
 
   useEffect(() => {
     if (found.pick) void look(found.pick)
@@ -36,7 +41,7 @@ export function InstallFlow({ found, attempt, refreshItems, close }: Props) {
     during('install', async () => {
       if (!preview) return
       const { choice } = preview
-      const result = await window.garage.install(found.token, choice.key, approval)
+      const result = await window.garage.install(found.token, choice.key, approval, tools)
       if (result.status === 'needs-approval') {
         setCommand(result)
         return
@@ -44,7 +49,7 @@ export function InstallFlow({ found, attempt, refreshItems, close }: Props) {
       setPreview(null)
       if (found.choices.length === 1) close()
       await refreshItems()
-      return { text: `${result.name} ${KIND_NAMES[choice.kind]}을 설치했습니다. ${WHEN_APPLIED[choice.kind]}` }
+      return { text: `${result.name} ${KIND_NAMES[choice.kind]}을 설치했습니다. ${appliedTo(tools, choice.kind)}` }
     })
 
   return (
@@ -74,6 +79,8 @@ export function InstallFlow({ found, attempt, refreshItems, close }: Props) {
         <Preview
           preview={preview}
           attempt={attempt}
+          tools={tools}
+          setTools={setTools}
           installing={busy === 'install'}
           install={() => void install()}
           back={found.choices.length > 1 ? () => setPreview(null) : undefined}
@@ -115,13 +122,16 @@ export function InstallFlow({ found, attempt, refreshItems, close }: Props) {
 interface PreviewProps {
   preview: InstallPreview
   attempt: Attempt
+  tools: Tool[]
+  setTools(tools: Tool[]): void
   installing: boolean
   install(): void
   back?(): void
 }
 
-function Preview({ preview, attempt, installing, install, back }: PreviewProps) {
-  const { choice, risks, missing, warnings, conflict } = preview
+function Preview({ preview, attempt, tools, setTools, installing, install, back }: PreviewProps) {
+  const { choice, risks, missing, warnings, codex } = preview
+  const conflicts = [tools.includes('claude') && preview.conflict, tools.includes('codex') && codex?.conflict].filter((one) => typeof one === 'string')
   return (
     <section className="preview">
       <h2>{choice.name}</h2>
@@ -150,13 +160,18 @@ function Preview({ preview, attempt, installing, install, back }: PreviewProps) 
           <Risks risks={risks} />
         </>
       )}
-      {conflict && (
-        <p className="problem" role="alert">
+      {codex && (
+        <ToolChoice tools={tools} change={setTools} disabled={installing} codexOff={!codex.usable}>
+          {codex.reasons.length > 0 && <CodexReasons fit={codex} />}
+        </ToolChoice>
+      )}
+      {conflicts.map((conflict) => (
+        <p key={conflict} className="problem" role="alert">
           {conflict}
         </p>
-      )}
+      ))}
       <div className="buttons">
-        <button className="act main" disabled={!!conflict || installing} onClick={install}>
+        <button className="act main" disabled={conflicts.length > 0 || tools.length === 0 || installing} onClick={install}>
           {installing ? '설치하는 중' : '설치'}
         </button>
         {back && (

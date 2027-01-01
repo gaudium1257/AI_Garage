@@ -18,7 +18,7 @@ export function checkSkillName(name: string): void {
 }
 
 /** 파일만 복사한다. 복사하는 도중의 폴더를 Claude Code가 읽지 않도록 다 된 뒤에 이름을 붙인다. */
-export async function installSkill(paths: ClaudePaths, from: string, name: string): Promise<void> {
+export async function installSkill(paths: Pick<ClaudePaths, 'skills'>, from: string, name: string): Promise<void> {
   checkSkillName(name)
   const target = join(paths.skills, name)
   const exists = await lstat(target).then(

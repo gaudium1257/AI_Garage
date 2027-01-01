@@ -1,7 +1,7 @@
 import type { BackupEntry, HistoryEntry } from './history'
 import type { CliAction, CliReport, Package } from './clis'
 import type { Found, McpHit, McpPreview, McpRequest, PluginHit, SkillHit } from './explore'
-import type { InstallPreview, InstallResult, Inspection } from './install'
+import type { CodexFit, InstallPreview, InstallResult, Inspection, Tool } from './install'
 import type { Inventory } from './items'
 import type { Preset, PresetPreview } from './presets'
 import type { Choice, Project, ProjectState } from './projects'
@@ -32,7 +32,12 @@ export interface GarageApi {
   /** 검색에서 고른 플러그인의 내용을 확인한다. */
   inspectPlugin(id: string): Promise<Inspection>
   previewInstall(token: string, key: string): Promise<InstallPreview>
-  install(token: string, key: string, approval?: string): Promise<InstallResult>
+  /** `tools`는 스킬을 설치할 도구. 없으면 Claude Code */
+  install(token: string, key: string, approval?: string, tools?: Tool[]): Promise<InstallResult>
+  /** 이 스킬을 Codex에서 쓸 수 있을지 추정한다. */
+  codexFit(itemId: string): Promise<CodexFit>
+  /** 한 도구에만 있는 스킬을 다른 도구에도 복사한다. */
+  copySkill(itemId: string): Promise<void>
   /** `force`가 아니면 하루에 한 번만 실제로 확인한다. */
   updates(force: boolean): Promise<UpdateReport>
   /** 출처를 모르는 스킬에 깃허브 주소를 연결한다. */
