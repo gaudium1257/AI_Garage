@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { CODEX, type Inventory, type Item, type ItemKind } from '../../shared/items'
 import type { TrashEntry } from '../../shared/trash'
-import { checkSkillName } from '../claude/install'
+import { checkSkillName, installSkill } from '../claude/install'
 import { addressOf } from '../claude/mcp'
 import type { McpShelf } from '../claude/mcp-shelf'
 import { readTextOrNull, type Backups } from '../safety/backups'
@@ -105,6 +105,18 @@ export class CodexModule {
     const parts = (old ? key.slice(OLD.length) : key).split('/')
     parts.forEach(checkSkillName)
     return join(old ? this.paths.oldSkills : this.paths.skills, ...parts)
+  }
+
+  installSkill(from: string, key: string): Promise<void> {
+    const place = this.skillPlace(key)
+    return installSkill({ skills: dirname(place) }, from, basename(place))
+  }
+
+  /** Claude Code의 모양으로 적은 설정을 받아 Codex에 등록한다. */
+  async installMcp(name: string, server: JsonObject): Promise<void> {
+    const mine = codexServerOf(server)
+    if (!/^\w[\w-]*$/.test(name)) throw new Error('MCP 이름에는 영어, 숫자, -, _만 쓸 수 있습니다.')
+    await this.change((ask) => this.addServer(ask, name, mine))
   }
 
   async removePlugin(id: string): Promise<string> {
@@ -307,6 +319,12 @@ export class CodexModule {
     if (!this.shelf) throw new Error('이 PC에서 설정을 암호화할 수 없어 MCP는 보기만 할 수 있습니다.')
     return this.shelf
   }
+}
+
+/** 같은 뜻의 Codex 설정. 옮길 수 없으면 오류 */
+export function codexServerOf({ type, headers, ...rest }: JsonObject): JsonObject {
+  if (type === 'sse') throw new Error('Codex는 이 MCP의 연결 방식(SSE)을 지원하지 않습니다. Claude Code만 고르세요.')
+  return { ...rest, ...(headers !== undefined && { http_headers: headers }) }
 }
 
 const write = (ask: AskCodex, path: string, value: unknown): Promise<JsonObject> =>

@@ -1,5 +1,6 @@
 import type { CliAction } from '../../shared/clis'
 import { isCodex, type Item, type ItemKind, type Lock } from '../../shared/items'
+import type { Tool } from '../../shared/install'
 import type { Choice, ProjectState } from '../../shared/projects'
 import type { Summary } from '../../shared/summary'
 
@@ -22,6 +23,9 @@ export const WHEN_APPLIED: Record<ItemKind, string> = {
 }
 
 export const whenApplied = (item: Pick<Item, 'id' | 'kind'>): string => (isCodex(item.id) ? 'Codex를 다시 시작하면 적용됩니다.' : WHEN_APPLIED[item.kind])
+
+export const appliedTo = (tools: Tool[], kind: ItemKind): string =>
+  [tools.includes('claude') && WHEN_APPLIED[kind], tools.includes('codex') && 'Codex는 다시 시작하면 적용됩니다.'].filter(Boolean).join(' ')
 
 /** 같은 이름이 두 도구에 있을 수 있어 Codex의 것은 표시한다. */
 export const fullName = (item: Item): string => (isCodex(item.id) ? `${item.name} (Codex)` : item.name)

@@ -391,6 +391,7 @@ dialog h2 {
 
 .toast {
   position: fixed;
+  z-index: 3;
   left: 50%;
   bottom: 18px;
   transform: translateX(-50%);

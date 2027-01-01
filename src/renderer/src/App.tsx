@@ -186,6 +186,15 @@ export function App() {
       return { text: `${fullName(item)} ${KIND_OBJECTS[item.kind]} 삭제했습니다.${where} ${whenApplied(item)}` }
     })
 
+  /** 한 도구에만 있는 스킬을 다른 도구에도 복사한다. */
+  const copy = (item: Item) =>
+    attempt(async () => {
+      await window.garage.copySkill(item.id)
+      await refreshAll()
+      const other = { ...item, id: isCodex(item.id) ? 'skill:' : 'codex:' }
+      return { text: `${item.name} 스킬을 ${isCodex(item.id) ? 'Claude Code' : 'Codex'}에도 추가했습니다. ${whenApplied(other)}` }
+    })
+
   async function changeCli({ command, package: shown }: Cli, action: CliAction) {
     setChangingCli(command)
     await attempt(async () => {
@@ -261,7 +270,7 @@ export function App() {
       {screen === 'history' ? (
         <HistoryScreen undo={undo} attempt={attempt} refreshItems={refreshView} />
       ) : screen === 'explore' ? (
-        <ExploreScreen attempt={attempt} refreshItems={refreshAll} installed={new Set(inventory?.items.flatMap((item) => [item.id, item.source ?? '']).map((text) => text.toLowerCase()))} />
+        <ExploreScreen codex={inventory?.codex ?? false} attempt={attempt} refreshItems={refreshAll} installed={new Set(inventory?.items.flatMap((item) => [item.id, item.source ?? '']).map((text) => text.toLowerCase()))} />
       ) : screen === 'presets' ? (
         <PresetScreen attempt={attempt} refreshItems={refreshView} />
       ) : screen === 'cli' ? (
@@ -276,6 +285,7 @@ export function App() {
           busy={busy}
           toggle={askToggle}
           remove={remove}
+          copy={copy}
           updates={updates}
           summaries={summaries}
           setSummaries={setSummaries}

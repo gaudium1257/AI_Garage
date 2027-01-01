@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { Cli, CliReport, Need } from '../../shared/clis'
 import { isCodex, pairsOf, type Inventory, type Item } from '../../shared/items'
 import type { Choice, Project, ProjectState } from '../../shared/projects'
+import type { CodexFit } from '../../shared/install'
 import { NATURES, type Summary, type SummaryReport } from '../../shared/summary'
 import type { UpdateReport, UpdateStatus } from '../../shared/updates'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
 import { NeedsSection } from './NeedsSection'
+import { CodexReasons } from './ToolChoice'
 import { UpdateSection } from './UpdateSection'
 import { CHOICES, KIND_NAMES, KIND_OBJECTS, duplicatesOf, fullName, groupItems, habitConflict, itemsInProject, stateName, type Filter } from './view'
 
@@ -17,6 +19,7 @@ interface Props {
   busy: ReadonlySet<string>
   toggle(id: string, enabled: boolean): void
   remove(item: Item, withData: boolean): Promise<boolean>
+  copy(item: Item): Promise<boolean>
   updates: UpdateReport
   summaries: SummaryReport | null
   setSummaries(report: SummaryReport): void
@@ -44,7 +47,7 @@ export function InstalledScreen(props: Props) {
   const { filter, inventory, loading, busy, toggle, remove, updates, refresh, refreshAll, attempt } = props
   const { summaries, setSummaries, setSummaryMode, projects, project, chooseScope, choose } = props
   const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState<string | null>(null)
+  const [picked, setSelected] = useState<string | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const search = useRef<HTMLInputElement>(null)
 
@@ -90,6 +93,8 @@ export function InstalledScreen(props: Props) {
   /** 없을 때만 있다. 없으면 이 앱으로 할 수 있는 일이 거의 없어 먼저 안내한다. */
   const noClaude = props.clis.find((cli) => cli.command === 'claude' && !cli.installed)
   /** 다른 종류로 옮겨 목록에 없으면 상세도 비운다. 돌아오면 다시 보인다. */
+  /** 고른 Codex의 줄이 Claude Code의 줄과 합쳐져도 상세를 닫지 않는다. */
+  const selected = [...pairs].find(([, pair]) => pair.id === picked)?.[0] ?? picked
   const current = groups.flatMap((group) => group.rows.flatMap((row) => [row.item, ...row.inside])).find((item) => item.id === selected)
 
   const switchOpen = (id: string) =>
@@ -207,7 +212,7 @@ export function InstalledScreen(props: Props) {
                       summary={summaries?.items[item.id]?.text}
                       selected={item.id === selected}
                       busy={busy.has(item.id)}
-                      badges={[updates.statuses[item.id]?.state === 'available' && '업데이트 있음', lacks(item, inside), codexBadge(item), item.sameAs && '중복'].filter((one) => typeof one === 'string')}
+                      badges={[[item.id, pairs.get(item.id)?.id ?? ''].some((id) => updates.statuses[id]?.state === 'available') && '업데이트 있음', lacks(item, inside), codexBadge(item), item.sameAs && '중복'].filter((one) => typeof one === 'string')}
                       select={setSelected}
                       toggle={switchItem}
                       picker={pickerOf(item)}
@@ -256,6 +261,9 @@ export function InstalledScreen(props: Props) {
             toggle={switchItem}
             items={items}
             status={updates.statuses[current.id]}
+            pairStatus={updates.statuses[pairs.get(current.id)?.id ?? '']}
+            hasCodex={inventory?.codex ?? false}
+            copy={props.copy}
             summary={summaries?.items[current.id]}
             setSummaries={setSummaries}
             needs={props.needs && (props.needs[current.id] ?? [])}
@@ -325,7 +333,7 @@ function Switch({ item, busy, toggle }: Pick<RowProps, 'item' | 'busy' | 'toggle
   )
 }
 
-interface DetailProps extends Pick<Props, 'toggle' | 'remove' | 'attempt' | 'refreshAll' | 'setSummaries' | 'setNeeds' | 'clis' | 'changingCli' | 'askInstall' | 'project'> {
+interface DetailProps extends Pick<Props, 'toggle' | 'copy' | 'remove' | 'attempt' | 'refreshAll' | 'setSummaries' | 'setNeeds' | 'clis' | 'changingCli' | 'askInstall' | 'project'> {
   needs?: Need[]
   summary?: Summary
   status?: UpdateStatus
@@ -333,14 +341,27 @@ interface DetailProps extends Pick<Props, 'toggle' | 'remove' | 'attempt' | 'ref
   /** Codex에도 있는 같은 것 */
   pair?: Item
   pairBusy: boolean
+  pairStatus?: UpdateStatus
+  hasCodex: boolean
   items: Item[]
 }
 
-function Detail({ item, pair, pairBusy, toggle, items, status, summary, setSummaries, needs, setNeeds, clis, changingCli, askInstall, project, remove, refreshAll, attempt }: DetailProps) {
+function Detail({ item, pair, pairBusy, pairStatus, hasCodex, toggle, copy, items, status, summary, setSummaries, needs, setNeeds, clis, changingCli, askInstall, project, remove, refreshAll, attempt }: DetailProps) {
   const [asking, setAsking] = useState<Item | null>(null)
   const [withData, setWithData] = useState(false)
   const [removing, setRemoving] = useState(false)
   const codex = isCodex(item.id)
+  /** 다른 도구에 복사할 수 있는 스킬 */
+  const copyable = hasCodex && !pair && !project && item.kind === 'skill' && !item.partOf && !item.lock && item.folder !== undefined
+  const [copying, setCopying] = useState(false)
+  const [fit, setFit] = useState<CodexFit | null>(null)
+  const checksFit = hasCodex && !codex && item.kind === 'skill' && !item.partOf && !item.lock
+  useEffect(() => {
+    let left = false
+    // 참고로 보여 주는 것이라 읽지 못하면 그냥 비워 둔다.
+    if (checksFit) void window.garage.codexFit(item.id).then((found) => !left && setFit(found), () => undefined)
+    return () => void (left = true)
+  }, [item.id, checksFit])
   const inside = items.filter((other) => other.partOf === item.id)
   const lost = asking ? items.filter((other) => other.partOf === asking.id) : []
   const duplicates = duplicatesOf(item, items)
@@ -380,6 +401,28 @@ function Detail({ item, pair, pairBusy, toggle, items, status, summary, setSumma
                 </span>
               )}
               {pair.note && <span className="dim block">{pair.note}</span>}
+              {fit && <CodexReasons fit={fit} />}
+            </dd>
+          </>
+        )}
+        {copyable && (
+          <>
+            <dt>{codex ? 'Claude' : 'Codex'}</dt>
+            <dd>
+              없음{' '}
+              {(codex || fit?.usable) && (
+                <button
+                  className="link"
+                  disabled={copying}
+                  onClick={() => {
+                    setCopying(true)
+                    void copy(item).then(() => setCopying(false))
+                  }}
+                >
+                  {copying ? '추가하는 중' : `${codex ? 'Claude Code' : 'Codex'}에도 추가`}
+                </button>
+              )}
+              {fit && <CodexReasons fit={fit} />}
             </dd>
           </>
         )}
@@ -459,7 +502,13 @@ function Detail({ item, pair, pairBusy, toggle, items, status, summary, setSumma
           )}
         </div>
       )}
-      {!item.lock && !project && !codex && item.kind !== 'mcp' && <UpdateSection item={item} status={status} refreshAll={refreshAll} attempt={attempt} />}
+      {!item.lock && !project && (codex ? item.kind === 'skill' && item.folder : item.kind !== 'mcp') && <UpdateSection item={item} status={status} refreshAll={refreshAll} attempt={attempt} />}
+      {pair?.source && pairStatus?.state === 'available' && !project && pair.kind === 'skill' && (
+        <>
+          <h3>Codex에 설치한 것</h3>
+          <UpdateSection item={pair} status={pairStatus} refreshAll={refreshAll} attempt={attempt} />
+        </>
+      )}
       {asking && (
         <Confirm
           title={`${fullName(asking)} ${KIND_OBJECTS[asking.kind]} 삭제할까요?`}

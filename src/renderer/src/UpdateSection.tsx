@@ -4,7 +4,7 @@ import type { UpdatePreview, UpdateStatus } from '../../shared/updates'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
 import { Risks } from './Risks'
-import { KIND_NAMES, WHEN_APPLIED } from './view'
+import { KIND_NAMES, fullName, whenApplied } from './view'
 
 interface Props {
   item: Item
@@ -34,7 +34,7 @@ export function UpdateSection({ item, status, refreshAll, attempt }: Props) {
       }
       await refreshAll()
       const old = item.kind === 'skill' ? ' 이전 버전은 휴지통에 있습니다.' : ''
-      return { text: `${item.name}: 업데이트했습니다.${old} ${WHEN_APPLIED[item.kind]}` }
+      return { text: `${fullName(item)}: 업데이트했습니다.${old} ${whenApplied(item)}` }
     })
 
   function link(event: FormEvent) {
@@ -76,7 +76,7 @@ export function UpdateSection({ item, status, refreshAll, attempt }: Props) {
       </button>
       {preview && (
         <Confirm
-          title={`${item.name} ${KIND_NAMES[item.kind]}을 업데이트할까요?`}
+          title={`${fullName(item)} ${KIND_NAMES[item.kind]}을 업데이트할까요?`}
           action="업데이트"
           close={() => setPreview(null)}
           confirm={() => void update()}

@@ -1,21 +1,26 @@
 import { useState, type FormEvent } from 'react'
 import type { McpField, McpPreview } from '../../shared/explore'
+import type { Tool } from '../../shared/install'
 import type { Attempt } from './App'
 import { Description } from './Description'
-import { WHEN_APPLIED } from './view'
+import { ToolChoice } from './ToolChoice'
+import { appliedTo } from './view'
 
 interface Props {
   preview: McpPreview
   attempt: Attempt
+  /** 이 PC에 Codex가 있는지 */
+  codex: boolean
   refreshItems(): Promise<void>
   close(): void
 }
 
 /** MCP가 무엇을 실행하거나 어디에 연결하는지 보여 주고, 필요한 값을 받아 등록한다. */
-export function McpFlow({ preview, attempt, refreshItems, close }: Props) {
+export function McpFlow({ preview, attempt, codex, refreshItems, close }: Props) {
   const [key, setKey] = useState(preview.options[0]!.key)
   const [name, setName] = useState(preview.name)
   const [values, setValues] = useState<Record<string, string>>({})
+  const [tools, setTools] = useState<Tool[]>(['claude'])
   const [busy, setBusy] = useState(false)
   const option = preview.options.find((one) => one.key === key)!
 
@@ -24,10 +29,10 @@ export function McpFlow({ preview, attempt, refreshItems, close }: Props) {
     setBusy(true)
     const given = Object.fromEntries(option.fields.map((field) => [field.key, values[field.key] ?? field.value ?? '']))
     const done = await attempt(async () => {
-      await window.garage.installMcp({ id: preview.id, option: key, name, values: given })
+      await window.garage.installMcp({ id: preview.id, option: key, name, values: given, tools })
       await refreshItems()
-      const login = option.kind === 'remote' ? ' 로그인이 필요하면 Claude Code의 /mcp에서 하세요.' : ''
-      return { text: `${name.trim()} MCP를 추가했습니다. ${WHEN_APPLIED.mcp}${login}` }
+      const login = option.kind === 'remote' ? ` 로그인이 필요하면 ${[tools.includes('claude') && 'Claude Code의 /mcp', tools.includes('codex') && `터미널의 codex mcp login ${name.trim()}`].filter(Boolean).join(', ')}에서 하세요.` : ''
+      return { text: `${name.trim()} MCP를 추가했습니다. ${appliedTo(tools, 'mcp')}${login}` }
     })
     setBusy(false)
     if (done) close()
@@ -98,10 +103,11 @@ export function McpFlow({ preview, attempt, refreshItems, close }: Props) {
           />
         ))}
         {option.fields.some((field) => field.secret) && (
-          <p className="dim">입력한 키는 Claude Code 설정에 저장되고, AI Garage의 화면과 기록에는 남지 않습니다.</p>
+          <p className="dim">입력한 키는 고른 도구의 설정에 저장되고, AI Garage의 화면과 기록에는 남지 않습니다.</p>
         )}
+        {codex && <ToolChoice tools={tools} change={setTools} disabled={busy} />}
         <div className="buttons">
-          <button className="act main" disabled={busy}>
+          <button className="act main" disabled={busy || tools.length === 0}>
             {busy ? '추가하는 중' : '추가'}
           </button>
         </div>

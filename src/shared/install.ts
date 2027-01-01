@@ -31,6 +31,16 @@ export interface Risk {
   names: string[]
 }
 
+export type Tool = 'claude' | 'codex'
+
+/** Codex에서 쓸 수 있을지 추정한 결과 */
+export interface CodexFit {
+  /** false면 Codex가 읽지 못한다. */
+  usable: boolean
+  /** 일부가 안 될 수 있는 이유 */
+  reasons: string[]
+}
+
 export interface InstallPreview {
   choice: InstallChoice
   files: number
@@ -41,6 +51,8 @@ export interface InstallPreview {
   warnings: string[]
   /** 있으면 설치할 수 없다. */
   conflict?: string
+  /** Codex에도 설치할 수 있는 스킬이면 있다. */
+  codex?: CodexFit & { conflict?: string }
 }
 
 export type InstallResult =
