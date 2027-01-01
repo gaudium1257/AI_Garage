@@ -7,7 +7,7 @@ Claude Code와 Codex의 스킬, 플러그인, MCP, 그리고 CLI를 한 화면�
 - **찾아서 설치하기**: 마켓플레이스와 깃허브에서 찾거나, 주소를 붙여 넣어 설치합니다.
 - **되돌리기**: 바꾼 것은 기록에 남고, 설정 파일은 바꾸기 전에 백업합니다.
 
-사용 방법은 [사용 설명서](docs/사용설명서.md)에 있습니다. 문제는 [여기](https://github.com/gaudium1257/AI_Garage/issues/new/choose)로 알려 주세요.
+[내려받기](https://gaudium1257.github.io/AI_Garage/)에서 설치 파일을 받을 수 있습니다. 사용 방법은 [사용 설명서](docs/사용설명서.md)에 있습니다. 문제는 [여기](https://github.com/gaudium1257/AI_Garage/issues/new/choose)로 알려 주세요.
 
 Anthropic이나 OpenAI가 만들거나 보증하는 앱이 아닙니다. Claude와 Claude Code는 Anthropic의, Codex는 OpenAI의 상표입니다.
 
