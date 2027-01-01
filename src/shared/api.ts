@@ -15,6 +15,12 @@ export type Page = 'connectors' | 'guide' | 'report'
 
 export interface GarageApi {
   appVersion(): Promise<string>
+  /** 이 앱의 새 버전 번호. 없으면 null */
+  checkApp(): Promise<string | null>
+  /** 새 버전을 받아 확인한 뒤, 앱을 닫고 설치하고 다시 연다. */
+  updateApp(): Promise<void>
+  /** 새 버전을 받은 정도(0~100) */
+  appProgress(): Promise<number>
   list(): Promise<Inventory>
   setEnabled(itemId: string, enabled: boolean): Promise<HistoryEntry | null>
   undo(entryId: string): Promise<void>

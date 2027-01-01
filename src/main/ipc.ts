@@ -6,14 +6,18 @@ import type { Tool } from '../shared/install'
 import type { GarageApi, Page, Reply } from '../shared/api'
 import type { Garage } from './garage'
 import { isObject } from './safety/config-file'
+import type { SelfUpdate } from './self-update'
 
 const KINDS = ['skill', 'plugin', 'mcp'] as const
 
 type Handlers = { [Name in keyof GarageApi]: (...args: unknown[]) => Promise<unknown> }
 
-export function registerIpc(garage: Garage, backupFolder: string): void {
+export function registerIpc(garage: Garage, backupFolder: string, self: SelfUpdate): void {
   const handlers: Handlers = {
     appVersion: async () => app.getVersion(),
+    checkApp: () => self.check(),
+    updateApp: () => self.install(),
+    appProgress: async () => self.progress(),
     list: () => garage.list(),
     setEnabled: (itemId, enabled) => garage.setEnabled(text(itemId), flag(enabled)),
     undo: (entryId) => garage.undo(text(entryId)),

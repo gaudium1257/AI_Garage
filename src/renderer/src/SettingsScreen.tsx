@@ -14,11 +14,16 @@ interface Props {
   setSummaryMode(on: boolean): void
   projects: Project[]
   setProjects(projects: Project[]): void
+  appUpdate: string | null
+  appProgress: number | null
+  checkApp(): Promise<unknown>
+  askUpdateApp(): void
 }
 
-export function SettingsScreen({ attempt, updates, setUpdates, summaries, setSummaryMode, projects, setProjects }: Props) {
+export function SettingsScreen({ attempt, updates, setUpdates, summaries, setSummaryMode, projects, setProjects, appUpdate, appProgress, checkApp, askUpdateApp }: Props) {
   const [checking, setChecking] = useState(false)
   const [version, setVersion] = useState('')
+  const [checkingApp, setCheckingApp] = useState(false)
   const [asking, setAsking] = useState(false)
   useEffect(() => void window.garage.appVersion().then(setVersion), [])
   return (
@@ -27,9 +32,9 @@ export function SettingsScreen({ attempt, updates, setUpdates, summaries, setSum
       <ul className="records">
         <li>
           <span>
-            <b>업데이트 확인</b>
+            <b>설치한 것의 업데이트</b>
             <span className="dim block">
-              앱을 열 때 하루에 한 번 확인합니다. 마지막 확인: {updates.checkedAt ? formatTime(updates.checkedAt) : '아직 없음'}
+              스킬과 플러그인의 새 버전을 하루에 한 번 확인합니다. 마지막 확인: {updates.checkedAt ? formatTime(updates.checkedAt) : '아직 없음'}
             </span>
           </span>
           <button
@@ -101,9 +106,32 @@ export function SettingsScreen({ attempt, updates, setUpdates, summaries, setSum
         </li>
         <li>
           <span>
-            <b>버전</b>
+            <b>AI Garage 버전</b>
+            <span className="dim block">
+              지금 {version}. {appUpdate ? `${appUpdate} 버전이 나왔습니다.` : '앱을 열 때 새 버전을 확인합니다.'}
+            </span>
           </span>
-          <span className="dim">{version}</span>
+          {appProgress !== null ? (
+            <button className="act" disabled>
+              {appProgress < 100 ? `받는 중 ${appProgress}%` : '설치하는 중'}
+            </button>
+          ) : appUpdate ? (
+            <button className="act main" onClick={askUpdateApp}>
+              업데이트
+            </button>
+          ) : (
+            <button
+              className="act"
+              disabled={checkingApp}
+              onClick={async () => {
+                setCheckingApp(true)
+                await checkApp()
+                setCheckingApp(false)
+              }}
+            >
+              {checkingApp ? '확인하는 중' : '새 버전 확인'}
+            </button>
+          )}
         </li>
       </ul>
       <h2>프로젝트</h2>

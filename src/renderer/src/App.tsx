@@ -20,6 +20,8 @@ export interface Notice {
   text: string
   error?: boolean
   undoId?: string
+  /** 이 앱의 새 버전을 알리는 글 */
+  appUpdate?: boolean
 }
 
 const CLI_RESULTS: Record<CliAction, string> = {
@@ -51,6 +53,12 @@ export function App() {
   const [askingCli, setAskingCli] = useState<{ cli: Cli; action: CliAction } | null>(null)
   /** 설치하거나 지우는 중인 프로그램. 화면을 옮겨도 남는다. */
   const [changingCli, setChangingCli] = useState<string | null>(null)
+
+  /** 이 앱의 새 버전 번호 */
+  const [appUpdate, setAppUpdate] = useState<string | null>(null)
+  const [askingApp, setAskingApp] = useState(false)
+  /** 새 버전을 받은 정도. 받는 중이 아니면 null */
+  const [appProgress, setAppProgress] = useState<number | null>(null)
 
   /** 몇 초 걸리므로 목록을 먼저 보여 준 뒤에 읽는다. 겹치면 마지막 것만 쓴다. */
   const refreshClis = useCallback(async (packages = true, checkNow = false) => {
@@ -114,6 +122,17 @@ export function App() {
     // 업데이트를 확인하는 중이면 오래 걸리므로 기다리지 않는다.
     void window.garage.updates(false).then(setUpdates, () => undefined)
   }, [refresh])
+
+  useEffect(() => {
+    // 실패해도 방해하지 않는다. 설정에서 직접 확인할 수 있다.
+    void window.garage.checkApp().then(
+      (version) => {
+        setAppUpdate(version)
+        if (version) setNotice((now) => now ?? { text: `AI Garage ${version} 버전이 나왔습니다.`, appUpdate: true })
+      },
+      () => undefined
+    )
+  }, [])
 
   useEffect(() => void window.garage.listProjects().then(setProjects, () => undefined), [])
 
@@ -196,6 +215,7 @@ export function App() {
     })
 
   async function changeCli({ command, package: shown }: Cli, action: CliAction) {
+    if (appProgress !== null) return setNotice({ text: 'AI Garage를 업데이트하는 중입니다. 앱이 다시 열린 뒤에 하세요.', error: true })
     setChangingCli(command)
     await attempt(async () => {
       const note = await window.garage.changeCli(command, action, shown!)
@@ -204,6 +224,30 @@ export function App() {
     setChangingCli(null)
     // Claude Code가 생기면 플러그인도 읽을 수 있다.
     void (command === 'claude' ? refreshAll() : refreshClis())
+  }
+
+  const checkApp = () =>
+    attempt(async () => {
+      const version = await window.garage.checkApp()
+      setAppUpdate(version)
+      return { text: version ? `AI Garage ${version} 버전이 나왔습니다.` : '최신 버전을 쓰고 있습니다.', appUpdate: version !== null }
+    })
+
+  async function updateApp() {
+    if (changingCli) return setNotice({ text: `${changingCli} 작업이 끝난 뒤에 업데이트하세요.`, error: true })
+    setNotice(null)
+    // 받은 정도가 설정에 나온다.
+    setScreen('settings')
+    setAppProgress(0)
+    const timer = setInterval(() => void window.garage.appProgress().then(setAppProgress, () => undefined), 500)
+    await attempt(async () => {
+      await window.garage.updateApp()
+      // 곧 앱이 닫힌다. 백신 등이 설치 파일을 막으면 닫히지 않는다.
+      await new Promise((resolve) => setTimeout(resolve, 30_000))
+      throw new Error('설치를 시작하지 못했습니다. 백신이 막았는지 확인하거나, 소개 페이지에서 설치 파일을 받아 여세요.')
+    })
+    clearInterval(timer)
+    setAppProgress(null)
   }
 
   /** 파일이 바뀌었을 수 있으니 고른 프로젝트를 다시 읽는다. */
@@ -264,7 +308,7 @@ export function App() {
         {menu('explore', '탐색')}
         {menu('presets', '프리셋')}
         {menu('history', '기록')}
-        {menu('settings', '설정')}
+        {menu('settings', '설정', appUpdate ? { count: '새 버전' } : undefined)}
         <GlassMark at={screen} />
       </nav>
       {screen === 'history' ? (
@@ -276,7 +320,7 @@ export function App() {
       ) : screen === 'cli' ? (
         <CliScreen report={clis} loading={readingClis} items={inventory?.items ?? []} refresh={refreshClis} attempt={attempt} changing={changingCli} ask={(cli, action) => setAskingCli({ cli, action })} />
       ) : screen === 'settings' ? (
-        <SettingsScreen attempt={attempt} updates={updates} setUpdates={setUpdates} summaries={summaries} setSummaryMode={setSummaryMode} projects={projects} setProjects={setProjects} />
+        <SettingsScreen attempt={attempt} updates={updates} setUpdates={setUpdates} summaries={summaries} setSummaryMode={setSummaryMode} projects={projects} setProjects={setProjects} appUpdate={appUpdate} appProgress={appProgress} checkApp={checkApp} askUpdateApp={() => setAskingApp(true)} />
       ) : (
         <InstalledScreen
           filter={screen}
@@ -337,12 +381,17 @@ export function App() {
           </p>
         </Confirm>
       )}
-      {notice && <Toast notice={notice} close={() => setNotice(null)} undo={undo} />}
+      {askingApp && (
+        <Confirm title={`AI Garage를 ${appUpdate} 버전으로 업데이트할까요?`} action="업데이트" close={() => setAskingApp(false)} confirm={() => void updateApp()}>
+          <p>깃허브에서 설치 파일을 받은 뒤, 앱을 닫고 설치하고 다시 엽니다. 설정과 기록은 그대로 남습니다.</p>
+        </Confirm>
+      )}
+      {notice && <Toast notice={notice} close={() => setNotice(null)} undo={undo} updateApp={() => setAskingApp(true)} />}
     </div>
   )
 }
 
-function Toast({ notice, close, undo }: { notice: Notice; close: () => void; undo: (id: string) => void }) {
+function Toast({ notice, close, undo, updateApp }: { notice: Notice; close: () => void; undo: (id: string) => void; updateApp: () => void }) {
   const closeRef = useRef(close)
   closeRef.current = close
   useEffect(() => {
@@ -355,6 +404,16 @@ function Toast({ notice, close, undo }: { notice: Notice; close: () => void; und
     <div className={notice.error ? 'toast error' : 'toast'} role={notice.error ? 'alert' : 'status'}>
       <span>{notice.text}</span>
       {notice.undoId && <button onClick={() => undo(notice.undoId!)}>되돌리기</button>}
+      {notice.appUpdate && (
+        <button
+          onClick={() => {
+            close()
+            updateApp()
+          }}
+        >
+          업데이트
+        </button>
+      )}
       <button onClick={close}>닫기</button>
     </div>
   )

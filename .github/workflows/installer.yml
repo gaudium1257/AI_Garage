@@ -17,12 +17,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run dist
-      - name: 설치하고, 열고, 지우기
+      - name: 설치하고, 열고, 업데이트하고, 지우기
         run: node scripts/check-installer.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: AI Garage
           path: |
             release/*.exe
+            release/*.blockmap
+            release/latest.yml
             release/first-run.png
+            release/update.png
           retention-days: 7
