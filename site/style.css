@@ -1,4 +1,4 @@
-/* 색과 글자는 앱과 같다. 뜻과 규칙은 docs/디자인.md에 있다. */
+/* 기준은 docs/디자인.md의 "내려받기 사이트"에 있다. 크기와 간격은 아래 변수만 쓴다. */
 :root {
   color-scheme: light dark;
   --bg: light-dark(#fdfcff, #151219);
@@ -13,6 +13,20 @@
   --mcp: light-dark(#8458ea, #bfadfa);
   --cli: light-dark(#9d79f2, #e0d8ff);
   --slide: 420ms cubic-bezier(0.3, 0, 0.1, 1);
+  /* 글자 다섯 단계 */
+  --small: 15px;
+  --body: 17px;
+  --lead: 20px;
+  --title: 30px;
+  --display: 56px;
+  /* 간격은 8의 배수 */
+  --s1: 8px;
+  --s2: 16px;
+  --s3: 24px;
+  --s4: 32px;
+  --s6: 48px;
+  --section: 112px;
+  --round: 16px;
 }
 * {
   box-sizing: border-box;
@@ -22,24 +36,37 @@ html {
 }
 body {
   margin: 0 auto;
-  max-width: 1160px;
-  padding: 0 28px;
+  max-width: 1152px;
+  padding: 0 var(--s3);
   background: var(--bg);
   color: var(--ink);
-  font: 17px/1.65 'Segoe UI Variable Text', 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  font: 400 var(--body)/1.6 'Segoe UI Variable Text', 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
   word-break: keep-all;
   overflow-wrap: break-word;
 }
-h1, h2, p, dl, dd, ol {
+h1, h2, h3, p, ul, ol {
   margin: 0;
+  padding: 0;
 }
-h1, h2 {
-  line-height: 1.25;
-  letter-spacing: -0.025em;
-  text-wrap: balance;
+h1, h2, h3, strong, .name, .button, .state {
+  font-weight: 650;
+}
+h1 {
+  font-size: var(--display);
+  line-height: 1.2;
+  letter-spacing: -0.03em;
 }
 h2 {
-  font-size: 28px;
+  font-size: var(--title);
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+h3 {
+  font-size: var(--body);
+}
+p {
+  text-wrap: pretty;
 }
 a {
   color: inherit;
@@ -49,126 +76,197 @@ a {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
-strong {
-  font-weight: 650;
+
+/* 격자: 왼쪽 4칸은 제목, 오른쪽 8칸은 내용. 첫 화면만 좌우를 바꾼다. */
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: var(--s4);
+  align-items: start;
 }
-/* 흐린 글 안에서는 색도 진하게 해야 굵은 것이 보인다. */
-.dim strong {
-  color: var(--ink);
+/* 글만 있는 섹션은 제목과 내용의 첫 줄을 맞춘다. */
+section.grid:not(:has(.shot)) {
+  align-items: first baseline;
 }
-.dim {
-  color: var(--dim);
-  font-size: 15px;
+section + section, footer {
+  margin-top: var(--section);
 }
 
-header {
+/* 글 묶음: 문단 사이는 16px, 버튼 앞은 32px */
+.text {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--s2);
+  max-width: 640px;
+}
+.text > .button {
+  margin-top: var(--s2);
+}
+.lead {
+  font-size: var(--lead);
+}
+.note {
+  font-size: var(--small);
+  color: var(--dim);
+}
+
+/* 버튼: 채운 것은 내려받기에만 쓴다. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  height: var(--s6);
+  padding: 0 var(--s3);
+  border: 1px solid var(--accent);
+  border-radius: 99px;
+  color: var(--accent);
+  text-decoration: none;
+}
+.button:hover {
+  background: var(--groove);
+}
+.button.main {
+  background: var(--accent);
+  color: var(--bg);
+}
+.button.main:hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+}
+.button.small {
+  height: var(--s4);
+  padding: 0 var(--s2);
+  font-size: var(--small);
+}
+
+/* 항목: 제목 한 줄과 흐린 설명 */
+.items {
+  display: grid;
+  gap: var(--s3) var(--s4);
+  list-style: none;
+}
+.items.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.items p {
+  color: var(--dim);
+}
+ol.items {
+  counter-reset: step;
+}
+ol.items li {
+  position: relative;
+  padding-left: var(--s4);
+  counter-increment: step;
+}
+ol.items li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  font-weight: 650;
+  color: var(--accent);
+}
+
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+}
+
+header, footer {
+  font-size: var(--small);
+}
+header.grid {
   position: relative;
   z-index: 1;
-  display: flex;
   align-items: center;
-  gap: 36px;
-  height: 76px;
+  height: 80px;
 }
 .name {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 20px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  gap: var(--s1);
+  font-size: var(--lead);
   text-decoration: none;
 }
 nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 24px;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+}
+nav a:not(.button, :hover) {
+  text-decoration: none;
+}
+footer {
+  padding: var(--s4) 0 var(--s6);
+  border-top: 1px solid var(--line);
+}
+footer nav {
+  min-height: var(--s4);
 }
 
-/* 첫 장면: 네 색의 빛 위에 놓인 유리. 켜면 빛이 들어오고 유리에 비친다. */
+/* 첫 장면: 네 단계의 빛 위에 놓인 유리. 켜면 빛이 들어오고 유리에 비친다. */
 .hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 400px;
-  gap: 56px;
-  align-items: center;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  row-gap: 0;
 }
-.pitch {
-  padding: 56px 0 72px;
+.hero .text {
+  padding: var(--s6) 0 calc(var(--s6) + var(--s4));
 }
-h1 {
-  font-size: clamp(34px, 5vw, 56px);
-  font-weight: 700;
-  margin-bottom: 20px;
+.hero h1 {
+  margin-bottom: var(--s1);
 }
-.pitch > p:not(.dim) {
-  font-size: 19px;
-  max-width: 32em;
-}
-.get {
-  display: inline-block;
-  margin: 30px 0 12px;
-  padding: 13px 28px;
-  border-radius: 99px;
-  background: var(--accent);
-  color: var(--bg);
-  font-size: 18px;
-  font-weight: 600;
-  text-decoration: none;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 35%), 0 2px 5px -1px var(--shadow);
-}
-.get:hover {
-  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
-}
-.get:active {
-  transform: scale(0.98);
+.wide {
+  grid-column: 1 / -1;
+  position: relative;
 }
 .scene {
+  --glass: 160px;
   position: relative;
   container-type: inline-size;
   align-self: stretch;
-  min-height: 380px;
   cursor: pointer;
   user-select: none;
 }
-.scene input {
+.scene > * {
   position: absolute;
-  opacity: 0;
-  inset: calc(50% - 95px) 0 auto;
+  top: calc(50% - var(--glass) / 2);
+  height: var(--glass);
+}
+.scene input {
+  inset-inline: 0;
   width: 100%;
-  height: 190px;
   margin: 0;
+  opacity: 0;
   cursor: pointer;
 }
-/* 유리의 지름은 190px, 켜졌을 때의 중심은 오른쪽에서 95px */
-.light {
-  position: absolute;
-  top: -76px;
+.scene .light {
+  top: -80px;
   bottom: 0;
-  right: 47px;
-  width: 96px;
+  right: calc(var(--glass) / 4);
+  width: calc(var(--glass) / 2);
+  height: auto;
   background: linear-gradient(90deg, var(--skill) 25%, var(--plugin) 25% 50%, var(--mcp) 50% 75%, var(--cli) 75%);
   opacity: 0.1;
   filter: saturate(0);
   transition: opacity var(--slide), filter var(--slide);
 }
-.groove, .lens {
-  position: absolute;
-  top: calc(50% - 95px);
-  height: 190px;
-}
-.groove {
+.scene .groove {
   inset-inline: 0;
-  margin: 19px 0;
-  height: 152px;
+  top: calc(50% - var(--glass) * 0.4);
+  height: calc(var(--glass) * 0.8);
   border-radius: 99px;
   background: color-mix(in srgb, var(--groove) 78%, transparent);
   box-shadow: inset 0 0 0 1px var(--shadow), inset 0 5px 12px -3px var(--shadow);
 }
 .lens {
   right: 0;
-  width: 190px;
+  width: var(--glass);
   border-radius: 50%;
   box-shadow: 0 16px 28px -10px var(--shadow), 0 3px 6px var(--shadow);
-  transform: translateX(calc(190px - 100cqw));
+  transform: translateX(calc(var(--glass) - 100cqw));
   transition: transform var(--slide);
 }
 .bent {
@@ -180,14 +278,11 @@ h1 {
 .bent path:nth-child(3) { fill: var(--mcp); }
 .bent path:nth-child(4) { fill: var(--cli); }
 .state {
-  position: absolute;
-  top: calc(50% - 20px);
   right: 0;
-  width: calc(100cqw - 190px);
+  width: calc(100cqw - var(--glass));
+  line-height: var(--glass);
   text-align: center;
-  line-height: 40px;
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--lead);
   color: var(--dim);
 }
 .state::before {
@@ -204,7 +299,7 @@ input:checked ~ .lens .bent {
   opacity: 1;
 }
 input:checked ~ .state {
-  right: 190px;
+  right: var(--glass);
   color: var(--ink);
 }
 input:checked ~ .state::before {
@@ -212,156 +307,57 @@ input:checked ~ .state::before {
 }
 input:focus-visible ~ .groove {
   outline: 3px solid var(--ink);
-  outline-offset: 24px;
+  outline-offset: 20px;
 }
 
-.shot {
-  display: block;
-  position: relative;
-}
-.shot img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  box-shadow: 0 24px 50px -28px var(--shadow);
-}
-.part {
-  display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-  gap: 52px;
-  align-items: center;
-  margin-top: 112px;
-}
-.part p {
-  margin-top: 14px;
-}
-.also, .install, .privacy, .sponsor {
-  margin-top: 112px;
-}
-.also dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 52px;
-  margin-top: 16px;
-  /* 이름과 설명을 한 칸에 쌓는다. */
-  grid-auto-flow: column;
-  grid-template-rows: repeat(4, auto);
-}
-.also dt {
-  font-weight: 650;
-  padding-top: 18px;
-}
-.also dd {
-  color: var(--dim);
-}
-code {
-  font-family: 'Cascadia Mono', Consolas, monospace;
-  font-size: 0.92em;
-}
-.install ol {
-  margin-top: 20px;
-  padding-left: 1.5em;
-  max-width: 44em;
-}
-.install li {
-  padding: 6px 0 6px 6px;
-}
-.install b {
-  font-weight: 600;
-}
-.install li p {
-  color: var(--dim);
-}
-q {
-  quotes: '‘' '’';
-}
-.give {
-  display: inline-block;
-  margin-top: 20px;
-  padding: 9px 22px;
-  border: 1px solid var(--accent);
-  border-radius: 99px;
-  color: var(--accent);
-  font-weight: 600;
-  text-decoration: none;
-}
-header nav {
-  align-items: center;
-}
-header .give {
-  margin: 0;
-  padding: 3px 16px;
-  font-size: 16px;
-}
-.give:hover {
-  background: var(--groove);
-}
-.privacy p, .sponsor p {
-  margin-top: 14px;
-  max-width: 44em;
-}
-footer {
-  margin-top: 112px;
-  padding: 28px 0 48px;
-  border-top: 1px solid var(--line);
-  font-size: 15px;
-  color: var(--dim);
-}
-footer p {
-  margin-top: 12px;
-}
-
-@media (max-width: 900px) {
-  .hero {
+/* 좁은 화면: 한 줄로 쌓고, 값만 줄인다. */
+@media (max-width: 860px) {
+  :root {
+    --display: clamp(28px, 8.4vw, 48px);
+    --title: 24px;
+    --lead: 18px;
+    --body: 16px;
+    --small: 14px;
+    --section: 80px;
+  }
+  .grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0;
+    row-gap: var(--s3);
   }
-  .pitch {
-    padding: 28px 0 12px;
-  }
-  .scene {
-    min-height: 300px;
-    width: min(400px, 100%);
-    margin-inline: auto;
-  }
-  .light {
-    top: 0;
-  }
-  .part {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-  }
-  .part, .also, .install, .privacy, .sponsor, footer {
-    margin-top: 80px;
-  }
-}
-@media (max-width: 600px) {
-  body {
-    padding: 0 20px;
-    font-size: 16px;
-  }
-  h2 {
-    font-size: 24px;
-  }
-  header {
+  header.grid {
+    display: flex;
     justify-content: space-between;
   }
+  .hero {
+    row-gap: 0;
+  }
+  .hero .text {
+    padding: var(--s3) 0 var(--s4);
+  }
+  .scene {
+    width: min(360px, 100%);
+    height: 256px;
+    justify-self: center;
+  }
+  .scene .light {
+    top: 0;
+  }
+}
+@media (max-width: 560px) {
   /* 설치 방법은 아래에 바로 나오고, GitHub 링크는 맨 아래에도 있다. */
-  header nav a:not(.give) {
+  header nav a:not(.button) {
     display: none;
   }
-  .also dl {
-    display: block;
+  .items.two {
+    grid-template-columns: minmax(0, 1fr);
   }
-  /* 작은 화면에서는 글자를 읽을 수 있게 메뉴를 빼고 목록 쪽만 보인다. */
+  /* 글자를 읽을 수 있게 메뉴를 빼고 목록 쪽만 보인다. */
   .shot img {
     aspect-ratio: 1;
     object-fit: cover;
-    object-position: 63% 0;
+    object-position: 56% 0;
   }
-  .first img {
+  .wide img {
     object-position: 45% 0;
   }
 }
