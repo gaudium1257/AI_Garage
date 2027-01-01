@@ -215,7 +215,7 @@ export class CodexModule {
       for (const skill of objects(entry['skills'])) {
         const file = text(skill['path'])
         if (!isAbsolute(file)) continue
-        const folder = dirname(file)
+        const folder = await real(dirname(file))
         const plugin = text(skill['pluginId'])
         const key = keyOf(folder)
         const shown = basename(folder)
@@ -230,7 +230,7 @@ export class CodexModule {
         }
       }
       for (const { path } of objects(entry['errors'])) {
-        const folder = dirname(text(path))
+        const folder = await real(dirname(text(path)))
         const shown = basename(folder)
         found.push({
           file: text(path),
@@ -323,7 +323,7 @@ function parseId(id: string): { kind: ItemKind; key: string } {
   return { kind: match[1] as ItemKind, key: match[2]! }
 }
 
-/** Codex가 알려 주는 위치는 링크를 따라간 실제 위치다. */
+/** Codex가 알려 주는 위치는 링크를 따라간 실제 위치다. 짧은 이름(`RUNNER~1`)도 원래 이름으로 맞춘다. */
 const real = (path: string): Promise<string> => realpath(path).catch(() => path)
 
 function within(parent: string, folder: string): string | undefined {
