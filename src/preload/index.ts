@@ -9,6 +9,9 @@ async function call(name: keyof GarageApi, ...args: unknown[]): Promise<any> {
 
 const api: GarageApi = {
   appVersion: () => call('appVersion'),
+  checkApp: () => call('checkApp'),
+  updateApp: () => call('updateApp'),
+  appProgress: () => call('appProgress'),
   list: () => call('list'),
   setEnabled: (itemId, enabled) => call('setEnabled', itemId, enabled),
   undo: (entryId) => call('undo', entryId),

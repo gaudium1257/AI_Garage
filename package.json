@@ -1,7 +1,7 @@
 {
   "name": "ai-garage",
   "productName": "AI Garage",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Claude Code와 Codex의 스킬, 플러그인, MCP 관리 앱",
   "private": true,
   "author": "gaudium1257",
@@ -28,6 +28,11 @@
       "LICENSE",
       "package.json"
     ],
+    "publish": {
+      "provider": "github",
+      "owner": "gaudium1257",
+      "repo": "AI_Garage"
+    },
     "win": {
       "target": "nsis"
     },
@@ -40,6 +45,7 @@
     }
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "jsonc-parser": "^3.3.1",
     "tar": "^8.2.3",
     "yaml": "^2.9.1"

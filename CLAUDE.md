@@ -8,6 +8,7 @@
 - `src/renderer`: 화면
 - `src/shared`: 양쪽이 함께 쓰는 타입
 - `site`: 내려받기 사이트. main에 합치면 GitHub Pages에 올라감. 내려받기 주소가 설치 파일 이름(`AI-Garage-Setup.exe`)에 묶여 있음
+- 공개할 때: CI가 만든 `AI-Garage-Setup.exe`, `AI-Garage-Setup.exe.blockmap`, `latest.yml`을 한 릴리스에 함께 올린다. `latest.yml`이 없으면 이미 설치한 앱이 새 버전을 찾지 못한다
 
 ## 지킬 것
 - 공식 `claude` 명령이 있으면 설정 파일을 직접 고치지 않는다.

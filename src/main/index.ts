@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, net, safeStorage, session } from 'electron'
+import { autoUpdater } from 'electron-updater'
 import { ClaudeModule } from './claude'
 import { claudeRunner } from './claude/cli'
 import { McpShelf, type Cipher } from './claude/mcp-shelf'
@@ -13,6 +14,7 @@ import { Garage } from './garage'
 import { GitHub } from './install/github'
 import { registerIpc } from './ipc'
 import { Backups } from './safety/backups'
+import { SelfUpdate } from './self-update'
 
 /** Windows 계정에 묶인 키로 잠근다. 다른 계정이나 다른 PC에서는 풀 수 없다. */
 const cipher: Cipher = {
@@ -70,7 +72,7 @@ if (!app.requestSingleInstanceLock()) {
     const garage = new Garage(claude, backups, dataFolder, new GitHub(fetch), () => net.isOnline(), new McpRegistry(fetch), realPrograms(dataFolder, fetch), codex)
     // 지난번에 비정상으로 꺼졌으면 남아 있을 수 있다.
     void garage.dispose().catch(() => undefined)
-    registerIpc(garage, backups.directory)
+    registerIpc(garage, backups.directory, new SelfUpdate(autoUpdater))
     app.once('will-quit', (event) => {
       event.preventDefault()
       void garage.dispose().finally(() => app.quit())
