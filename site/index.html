@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+    <title>AI Garage: Claude Code와 Codex의 스킬 관리 앱</title>
+    <meta name="description" content="Claude Code와 Codex의 스킬, 플러그인, MCP를 한 화면에서 보고, 켜고 끄고, 설치하는 무료 Windows 앱입니다.">
+    <meta name="color-scheme" content="light dark">
+    <link rel="canonical" href="https://gaudium1257.github.io/AI_Garage/">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="AI Garage">
+    <meta property="og:description" content="Claude Code와 Codex의 스킬, 플러그인, MCP를 스위치로 켜고 끄는 Windows 앱">
+    <meta property="og:url" content="https://gaudium1257.github.io/AI_Garage/">
+    <meta property="og:image" content="https://gaudium1257.github.io/AI_Garage/img/card.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <header>
+      <a class="name" href="./"><img src="icon.svg" alt="" width="32" height="32">AI Garage</a>
+      <nav aria-label="바로 가기">
+        <a href="#install">설치 방법</a>
+        <a href="https://github.com/gaudium1257/AI_Garage">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="pitch">
+          <h1>설치해 둔 스킬, 스위치로 켜고 끄세요</h1>
+          <p>AI Garage는 Claude Code와 Codex의 스킬, 플러그인, MCP를 한 화면에서 관리하는 Windows 앱입니다. 설정 파일을 직접 고치지 않아도 됩니다.</p>
+          <a class="get" href="https://github.com/gaudium1257/AI_Garage/releases/latest/download/AI-Garage-Setup.exe">Windows용 내려받기</a>
+          <p class="dim">무료이고 약 120MB입니다. Windows 10과 11(64비트)에서 쓸 수 있습니다.</p>
+        </div>
+        <label class="scene">
+          <input type="checkbox" role="switch" checked aria-label="눌러 볼 수 있는 예시 스위치">
+          <span class="light" aria-hidden="true"></span>
+          <span class="groove" aria-hidden="true"></span>
+          <svg class="lens" viewBox="100 100 312 312" aria-hidden="true">
+            <defs>
+              <clipPath id="disc"><circle cx="256" cy="256" r="150"/></clipPath>
+              <linearGradient id="shine" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".75"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#2c1660" stop-opacity=".22"/></linearGradient>
+            </defs>
+            <g clip-path="url(#disc)">
+              <path fill="#f5f2fd" d="M100 100h312v312H100z"/>
+              <g class="bent">
+                <path d="M176 90Q84 256 176 422h40Q150 256 216 90z"/>
+                <path d="M216 90Q150 256 216 422h40V90z"/>
+                <path d="M256 90v332h40Q362 256 296 90z"/>
+                <path d="M296 90Q362 256 296 422h40Q428 256 336 90z"/>
+              </g>
+              <circle cx="256" cy="256" r="150" fill="url(#shine)"/>
+            </g>
+            <circle cx="256" cy="256" r="145" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="10"/>
+            <circle cx="256" cy="256" r="151" fill="none" stroke="#2c1660" stroke-opacity=".5" stroke-width="3"/>
+          </svg>
+          <span class="state" aria-hidden="true"></span>
+        </label>
+      </section>
+
+      <picture class="shot first">
+        <source srcset="img/home-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="img/home-light.webp" width="2240" height="1400" alt="설치된 스킬과 플러그인이 하는 일, 켜짐 여부와 함께 나오는 AI Garage 화면">
+      </picture>
+
+      <section class="part">
+        <div>
+          <h2>프로젝트마다 다르게</h2>
+          <p>쓰지 않는 스킬은 그 프로젝트에서만 끄세요. PC 전체 설정은 그대로입니다.</p>
+          <p>자주 쓰는 조합은 프리셋으로 저장해 두고 한 번에 바꿉니다.</p>
+        </div>
+        <picture class="shot">
+          <source srcset="img/scope-dark.webp" media="(prefers-color-scheme: dark)">
+          <img src="img/scope-light.webp" width="1800" height="1200" loading="lazy" alt="한 프로젝트에서만 스킬을 켜거나 끄는 화면">
+        </picture>
+      </section>
+
+      <section class="part">
+        <div>
+          <h2>설치하기 전에 들여다보기</h2>
+          <p>인터넷에서 본 깃허브 주소나 설치 명령을 붙여 넣으세요. 명령을 실행하지 않고 어느 저장소인지만 읽습니다.</p>
+          <p>만든 계정과 들어 있는 스크립트를 보고 나서 설치할지 정할 수 있습니다. 앱이 안전을 보증하지는 않습니다.</p>
+        </div>
+        <picture class="shot">
+          <source srcset="img/install-dark.webp" media="(prefers-color-scheme: dark)">
+          <img src="img/install-light.webp" width="1800" height="1200" loading="lazy" alt="스킬을 설치하기 전에 출처와 위험 신호를 보여 주는 화면">
+        </picture>
+      </section>
+
+      <section class="also">
+        <h2>이런 것도 됩니다</h2>
+        <dl>
+          <dt>되돌리기</dt>
+          <dd>바꾼 것은 기록에 남습니다. 지운 스킬과 MCP는 휴지통에서 복구합니다.</dd>
+          <dt>빠진 프로그램 찾기</dt>
+          <dd>스킬이 쓰는 <code>ffmpeg</code> 같은 프로그램이 없으면 알려 주고, 바로 설치할 수 있습니다.</dd>
+          <dt>Codex와 함께 쓰기</dt>
+          <dd>양쪽에 있는 스킬은 한 줄로 묶입니다. 한쪽에만 있으면 다른 쪽에 복사합니다.</dd>
+          <dt>업데이트 확인</dt>
+          <dd>하루에 한 번 새 버전을 찾아 알립니다. 직접 누르기 전에는 바꾸지 않습니다.</dd>
+        </dl>
+      </section>
+
+      <section id="install" class="install">
+        <h2>설치 방법</h2>
+        <ol>
+          <li><b>내려받은 파일을 엽니다.</b></li>
+          <li>
+            <b>“Windows의 PC 보호” 창이 나오면 <q>추가 정보</q>, <q>실행</q>을 차례로 누릅니다.</b>
+            <p>아직 디지털 서명이 없어서 나오는 안내입니다. 파일이 바뀌지 않았는지 확인하려면 <a href="https://github.com/gaudium1257/AI_Garage/releases/latest">배포 페이지</a>에 적힌 SHA-256 값과 비교하세요.</p>
+          </li>
+          <li>
+            <b>앱을 열면 이미 설치된 것이 모두 나옵니다.</b>
+            <p>Claude Code가 없으면 앱이 설치를 안내합니다.</p>
+          </li>
+        </ol>
+        <a class="get" href="https://github.com/gaudium1257/AI_Garage/releases/latest/download/AI-Garage-Setup.exe">Windows용 내려받기</a>
+      </section>
+
+      <section class="privacy">
+        <h2>사용 기록을 모으지 않습니다</h2>
+        <p>기록과 백업은 내 PC에만 저장합니다. 인터넷은 탐색, 설치, 업데이트 확인에 씁니다. 한국어 요약을 쓰면 그 설명을 PC의 Claude Code로 보내며, 클로드 사용량이 듭니다.</p>
+      </section>
+
+      <section class="sponsor">
+        <h2>도움이 됐다면 후원해 주세요</h2>
+        <p>AI Garage는 무료이고 모든 기능을 그냥 쓸 수 있습니다. 후원은 앱을 계속 고치고 새 버전을 내는 데 힘이 됩니다.</p>
+        <a class="give" href="https://github.com/sponsors/gaudium1257">GitHub에서 후원하기</a>
+      </section>
+    </main>
+
+    <footer>
+      <nav aria-label="더 보기">
+        <a href="https://github.com/gaudium1257/AI_Garage/blob/main/docs/%EC%82%AC%EC%9A%A9%EC%84%A4%EB%AA%85%EC%84%9C.md">사용 설명서</a>
+        <a href="https://github.com/gaudium1257/AI_Garage">소스 코드(MIT)</a>
+        <a href="https://github.com/gaudium1257/AI_Garage/issues/new/choose">문제 신고</a>
+      </nav>
+      <p>Anthropic이나 OpenAI가 만들거나 보증하는 앱이 아닙니다. Claude와 Claude Code는 Anthropic의, Codex는 OpenAI의 상표입니다.</p>
+    </footer>
+  </body>
+</html>

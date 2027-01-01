@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- 네 색으로 나뉜 빛의 길에 유리 하나를 끼운 모습. 앱 이름 옆의 표시와 같다. -->
+  <defs>
+    <clipPath id="tile"><rect x="16" y="16" width="480" height="480" rx="112"/></clipPath>
+    <clipPath id="disc"><circle cx="256" cy="256" r="150"/></clipPath>
+    <linearGradient id="bench" x2="0" y2="1"><stop stop-color="#fdfcff"/><stop offset="1" stop-color="#dfd8f0"/></linearGradient>
+    <linearGradient id="shine" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".75"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#2c1660" stop-opacity=".22"/></linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation="16"/></filter>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="url(#bench)"/>
+    <path fill="#3a1a8c" d="M176 0h40v512h-40z"/><path fill="#6236c9" d="M216 0h40v512h-40z"/>
+    <path fill="#8458ea" d="M256 0h40v512h-40z"/><path fill="#9d79f2" d="M296 0h40v512h-40z"/>
+    <circle cx="256" cy="284" r="150" fill="#2c1660" opacity=".45" filter="url(#soft)"/>
+    <g clip-path="url(#disc)">
+      <rect width="512" height="512" fill="#f5f2fd"/>
+      <path fill="#3a1a8c" d="M176 90Q84 256 176 422h40Q150 256 216 90z"/>
+      <path fill="#6236c9" d="M216 90Q150 256 216 422h40V90z"/>
+      <path fill="#8458ea" d="M256 90v332h40Q362 256 296 90z"/>
+      <path fill="#9d79f2" d="M296 90Q362 256 296 422h40Q428 256 336 90z"/>
+      <circle cx="256" cy="256" r="150" fill="url(#shine)"/>
+    </g>
+    <circle cx="256" cy="256" r="145" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="10"/>
+    <circle cx="256" cy="256" r="151" fill="none" stroke="#2c1660" stroke-opacity=".5" stroke-width="4"/>
+  </g>
+</svg>
