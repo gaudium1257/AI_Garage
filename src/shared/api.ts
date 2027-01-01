@@ -1,7 +1,7 @@
 import type { BackupEntry, HistoryEntry } from './history'
 import type { CliAction, CliReport, Package } from './clis'
 import type { Found, McpHit, McpPreview, McpRequest, PluginHit, SkillHit } from './explore'
-import type { CodexFit, InstallPreview, InstallResult, Inspection, Tool } from './install'
+import type { CodexFit, InstallPreview, InstallResult, Inspection, Risk, Tool } from './install'
 import type { Inventory } from './items'
 import type { Preset, PresetPreview } from './presets'
 import type { Choice, Project, ProjectState } from './projects'
@@ -40,6 +40,8 @@ export interface GarageApi {
   previewInstall(token: string, key: string): Promise<InstallPreview>
   /** `tools`는 스킬을 설치할 도구. 없으면 Claude Code */
   install(token: string, key: string, approval?: string, tools?: Tool[]): Promise<InstallResult>
+  /** 설치된 스킬이나 플러그인에 들어 있는 명령과 스크립트 */
+  contents(itemId: string): Promise<Risk[]>
   /** 이 스킬을 Codex에서 쓸 수 있을지 추정한다. */
   codexFit(itemId: string): Promise<CodexFit>
   /** 한 도구에만 있는 스킬을 다른 도구에도 복사한다. */

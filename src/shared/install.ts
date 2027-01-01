@@ -29,6 +29,10 @@ export interface Inspection {
 export interface Risk {
   label: string
   names: string[]
+  /** `names`의 순서대로, 그 명령이나 파일의 내용. 보여 줄 수 없으면 null */
+  texts?: (string | null)[]
+  /** 사용자가 시키지 않아도 실행되는 것 */
+  auto?: true
 }
 
 export type Tool = 'claude' | 'codex'

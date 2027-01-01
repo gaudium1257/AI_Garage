@@ -94,7 +94,7 @@ it('바뀔 파일과 직접 고친 파일을 보여 주고, 이전 버전은 휴
   const preview = await garage.previewUpdate('skill:s')
   expect(preview).toMatchObject({ added: ['run.py'], removed: ['old.md'], edited: ['a.md'] })
   expect(preview.changed.sort()).toEqual(['SKILL.md', 'a.md'])
-  expect(preview.risks).toEqual([{ label: '스크립트', names: ['run.py'] }])
+  expect(preview.risks).toMatchObject([{ label: '스크립트', names: ['run.py'], texts: ['print()'] }])
 
   expect(await garage.update('skill:s')).toEqual({ status: 'updated' })
   expect(await readFile(join(root, 'skills/s/a.md'), 'utf8')).toBe('a')

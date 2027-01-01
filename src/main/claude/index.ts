@@ -12,7 +12,7 @@ import { checkSkillName, installAvailable, installPlugin, installSkill } from '.
 import { McpServers } from './mcp'
 import type { McpShelf } from './mcp-shelf'
 import type { ClaudePaths } from './paths'
-import { listPlugins, readInstalled, refreshedPlugins, removePlugin, setPlugin, updatePlugin } from './plugins'
+import { listPlugins, marketplaceEntry, readInstalled, refreshedPlugins, removePlugin, setPlugin, updatePlugin } from './plugins'
 import { isExposed, localSettings, readProject, restoreInProject, setInProject } from './project'
 import { PROJECT_MCP, projectServers, setProjectServer } from './project-mcp'
 import { listSkills, restoreSkill, setSkill } from './skills'
@@ -125,6 +125,13 @@ export class ClaudeModule implements ToolModule {
   skillPlace(name: string): string {
     checkSkillName(name)
     return join(this.paths.skills, name)
+  }
+
+  async pluginEntry(id: string): Promise<JsonObject> {
+    const key = id.replace(/^plugin:/, '').split('#')[0]!
+    const at = key.lastIndexOf('@')
+    const marketplace = (await readConfig(this.paths.marketplaces))[key.slice(at + 1)]
+    return isObject(marketplace) ? marketplaceEntry(marketplace, key.slice(0, at)) : {}
   }
 
   refreshedPlugins(): Promise<CatalogPlugin[]> {
