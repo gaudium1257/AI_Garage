@@ -205,3 +205,22 @@ it('Codex에서 안 될 수 있는 이유를 찾는다', async () => {
   expect(reasons).toHaveLength(6)
   expect(reasons.at(-1)).toMatch(/: unity$/)
 })
+
+it('Codex에 설치한 스킬만 업데이트하고, 이전 버전은 Codex의 자리로 복구한다', async () => {
+  const repos: Record<string, FakeRepo> = { 'o/r': { files: { 'skills/new/SKILL.md': skill('처음') } } }
+  const { garage, root } = await setup({}, repos)
+  const read = (path: string) => readFile(join(root, path, 'skills/new/SKILL.md'), 'utf8')
+  const { token, pick } = await garage.inspect('o/r')
+  await garage.install(token, pick!, undefined, ['claude', 'codex'])
+  repos['o/r']!.files = { 'skills/new/SKILL.md': skill('나중') }
+  repos['o/r']!.sha = 'b'.repeat(40)
+  expect((await garage.updates(true)).statuses['codex:skill:new']).toEqual({ state: 'available' })
+  await garage.previewUpdate('codex:skill:new')
+  await garage.update('codex:skill:new')
+  expect([await read('agents'), await read('claude')].map((one) => one.includes('나중'))).toEqual([true, false])
+  const [old] = await garage.listTrash()
+  expect(old).toMatchObject({ name: 'new', tool: 'codex', previousVersion: true })
+  await garage.remove('codex:skill:new', false)
+  await garage.restoreTrash(old!.id)
+  expect(await read('agents')).toContain('처음')
+})
