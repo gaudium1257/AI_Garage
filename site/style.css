@@ -49,6 +49,13 @@ a {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
+strong {
+  font-weight: 650;
+}
+/* 흐린 글 안에서는 색도 진하게 해야 굵은 것이 보인다. */
+.dim strong {
+  color: var(--ink);
+}
 .dim {
   color: var(--dim);
   font-size: 15px;
