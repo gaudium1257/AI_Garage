@@ -230,7 +230,7 @@ input:focus-visible ~ .groove {
 .part p {
   margin-top: 14px;
 }
-.also, .install, .privacy {
+.also, .install, .privacy, .sponsor {
   margin-top: 112px;
 }
 .also dl {
@@ -270,7 +270,20 @@ code {
 q {
   quotes: '‘' '’';
 }
-.privacy p {
+.give {
+  display: inline-block;
+  margin-top: 20px;
+  padding: 9px 22px;
+  border: 1px solid var(--accent);
+  border-radius: 99px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.give:hover {
+  background: var(--groove);
+}
+.privacy p, .sponsor p {
   margin-top: 14px;
   max-width: 44em;
 }
@@ -305,7 +318,7 @@ footer p {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
-  .part, .also, .install, .privacy, footer {
+  .part, .also, .install, .privacy, .sponsor, footer {
     margin-top: 80px;
   }
 }

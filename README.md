@@ -31,6 +31,10 @@ Node.js 24 이상이 필요합니다.
 
 기획과 결정은 [기획서](docs/기획서.md)에 있습니다.
 
+## 후원
+
+모든 기능이 무료입니다. 도움이 됐다면 [GitHub Sponsors](https://github.com/sponsors/gaudium1257)로 후원할 수 있습니다.
+
 ## 라이선스
 
 [MIT](LICENSE)
