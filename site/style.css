@@ -116,6 +116,7 @@ h1 {
 }
 .scene {
   position: relative;
+  container-type: inline-size;
   align-self: stretch;
   min-height: 380px;
   cursor: pointer;
@@ -160,7 +161,7 @@ h1 {
   width: 190px;
   border-radius: 50%;
   box-shadow: 0 16px 28px -10px var(--shadow), 0 3px 6px var(--shadow);
-  transform: translateX(-210px);
+  transform: translateX(calc(190px - 100cqw));
   transition: transform var(--slide);
 }
 .bent {
@@ -174,7 +175,9 @@ h1 {
 .state {
   position: absolute;
   top: calc(50% - 20px);
-  right: 60px;
+  right: 0;
+  width: calc(100cqw - 190px);
+  text-align: center;
   line-height: 40px;
   font-size: 26px;
   font-weight: 600;
@@ -194,7 +197,7 @@ input:checked ~ .lens .bent {
   opacity: 1;
 }
 input:checked ~ .state {
-  right: 265px;
+  right: 190px;
   color: var(--ink);
 }
 input:checked ~ .state::before {
