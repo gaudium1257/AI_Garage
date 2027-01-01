@@ -1,17 +1,17 @@
 /* 색과 글자는 앱과 같다. 뜻과 규칙은 docs/디자인.md에 있다. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fbfdfc, #111817);
-  --ink: light-dark(#13201e, #e9f2ef);
-  --dim: light-dark(#53635e, #9fb1ac);
-  --line: light-dark(#d5e0dc, #2b3a37);
-  --accent: light-dark(#0b625a, #7fd6c6);
-  --groove: light-dark(#dbe6e2, #26332f);
-  --shadow: light-dark(rgb(11 60 54 / 22%), rgb(0 0 0 / 60%));
-  --skill: light-dark(#1296d2, #38b4ec);
-  --plugin: light-dark(#d47a00, #ffac33);
-  --mcp: light-dark(#d7346c, #ff6d9b);
-  --cli: light-dark(#4f9a0c, #8ed04a);
+  --bg: light-dark(#fdfcff, #151219);
+  --ink: light-dark(#1b1527, #efebf7);
+  --dim: light-dark(#5f5870, #aca4bd);
+  --line: light-dark(#dfdaea, #352f43);
+  --accent: light-dark(#5328b0, #bba6fa);
+  --groove: light-dark(#e4def1, #2e273c);
+  --shadow: light-dark(rgb(44 22 96 / 22%), rgb(0 0 0 / 60%));
+  --skill: light-dark(#3a1a8c, #7c5ae6);
+  --plugin: light-dark(#6236c9, #9d83f2);
+  --mcp: light-dark(#8458ea, #bfadfa);
+  --cli: light-dark(#9d79f2, #e0d8ff);
   --slide: 420ms cubic-bezier(0.3, 0, 0.1, 1);
 }
 * {

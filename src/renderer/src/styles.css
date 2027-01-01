@@ -1,31 +1,31 @@
 /* 색은 여기 변수로만 정한다. 디자인의 뜻과 규칙은 docs/디자인.md에 있다. */
 :root {
   color-scheme: light dark;
-  /* 판유리를 자른 면에서 보이는 초록과, 그 유리가 놓인 맑은 바탕 */
-  --bg: light-dark(#fbfdfc, #111817);
-  --ink: light-dark(#13201e, #e9f2ef);
-  --dim: light-dark(#53635e, #9fb1ac);
-  --line: light-dark(#d5e0dc, #2b3a37);
-  --field: light-dark(#fff, #18211f);
-  --focus: light-dark(#13201e, #fff);
-  --note-bg: light-dark(#e0f0eb, #17332e);
-  --note: light-dark(#0a4f48, #bdebe0);
+  /* 유리에 비친 보라와, 그 유리가 놓인 맑은 바탕 */
+  --bg: light-dark(#fdfcff, #151219);
+  --ink: light-dark(#1b1527, #efebf7);
+  --dim: light-dark(#5f5870, #aca4bd);
+  --line: light-dark(#dfdaea, #352f43);
+  --field: light-dark(#fff, #1e1926);
+  --focus: light-dark(#1b1527, #fff);
+  --note-bg: light-dark(#ece6fb, #2b2050);
+  --note: light-dark(#3f1f96, #d8caff);
   --warn-bg: light-dark(#fff0d6, #3a2a10);
   --warn: light-dark(#824500, #ffc978);
   --danger: light-dark(#b3261e, #ffb0a8);
-  --side: light-dark(#eef4f2, #0b1110);
-  --accent: light-dark(#0b625a, #7fd6c6);
-  --selected: light-dark(#e3efec, #1b2c29);
-  /* 빛을 나눈 네 색. 종류를 글 없이도 구별하게 한다. */
-  --skill: light-dark(#1296d2, #38b4ec);
-  --plugin: light-dark(#d47a00, #ffac33);
-  --mcp: light-dark(#d7346c, #ff6d9b);
-  --cli: light-dark(#4f9a0c, #8ed04a);
+  --side: light-dark(#f4f1fa, #0f0c13);
+  --accent: light-dark(#5328b0, #bba6fa);
+  --selected: light-dark(#ece7f8, #28213a);
+  /* 한 보라를 명도로 나눈 네 단계. 종류를 구별하게 한다. */
+  --skill: light-dark(#3a1a8c, #7c5ae6);
+  --plugin: light-dark(#6236c9, #9d83f2);
+  --mcp: light-dark(#8458ea, #bfadfa);
+  --cli: light-dark(#9d79f2, #e0d8ff);
   /* 유리: 위에서 고르게 비추는 빛, 바닥의 부드러운 그림자 */
   --glass: light-dark(rgb(255 255 255 / 30%), rgb(255 255 255 / 9%));
-  --glass-edge: light-dark(rgb(11 60 54 / 34%), rgb(222 255 247 / 38%));
+  --glass-edge: light-dark(rgb(44 22 96 / 34%), rgb(236 228 255 / 38%));
   --glass-shine: light-dark(rgb(255 255 255 / 95%), rgb(255 255 255 / 45%));
-  --glass-shadow: light-dark(rgb(11 60 54 / 20%), rgb(0 0 0 / 55%));
+  --glass-shadow: light-dark(rgb(44 22 96 / 20%), rgb(0 0 0 / 55%));
   --quick: 200ms cubic-bezier(0.3, 0, 0.1, 1);
 }
 
@@ -295,7 +295,7 @@ main.wide > * + h2 {
   height: 12px;
   border-radius: 6px;
   background: linear-gradient(#fff, rgb(255 255 255 / 78%));
-  box-shadow: inset 0 0 0 0.5px rgb(11 60 54 / 30%), 0 1px 2px rgb(0 0 0 / 35%);
+  box-shadow: inset 0 0 0 0.5px rgb(44 22 96 / 30%), 0 1px 2px rgb(0 0 0 / 35%);
   transition: transform var(--quick);
 }
 .switch[aria-checked='true']::before {
@@ -706,7 +706,7 @@ aside h3 {
   pointer-events: none;
   transition: transform var(--quick);
 }
-/* 테두리에 비친 무지개빛 */
+/* 테두리에 비친 네 단계의 빛 */
 .glass::after {
   content: '';
   position: absolute;
