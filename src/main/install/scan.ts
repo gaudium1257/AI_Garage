@@ -1,12 +1,13 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { open, readdir, readFile, stat } from 'node:fs/promises'
 import { basename, extname, join, relative } from 'node:path'
 import type { Risk } from '../../shared/install'
 import { KNOWN_NAMES, mainName } from '../cli/catalog'
 import { readSkill, type SkillFile } from '../claude/skill-files'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
+import { headerHooks, hookEntries, loadCommands, serverText, textReader, type Entry } from './contents'
 
 const IGNORED = new Set(['.git', 'node_modules'])
-const SCRIPTS = new Set(['.py', '.sh', '.bash', '.ps1', '.psm1', '.bat', '.cmd', '.vbs', '.js', '.mjs', '.cjs', '.ts', '.rb', '.pl', '.php', '.lua'])
+const SCRIPTS = new Set(['.py', '.sh', '.bash', '.zsh', '.fish', '.ps1', '.psm1', '.bat', '.cmd', '.vbs', '.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.rb', '.pl', '.php', '.lua'])
 const PROGRAMS = new Set(['.exe', '.dll', '.msi', '.scr', '.com', '.jar', '.so', '.dylib', '.bin', '.node', '.wasm', '.app', '.lnk'])
 
 /** `npm`으로도 할 수 있는 일에 함께 적어 두는 것들 */
@@ -47,38 +48,66 @@ export async function findSkills(root: string, rootName: string): Promise<FoundS
 
 export async function risksOf(folder: string, files: string[], declared: JsonObject[] = []): Promise<Risk[]> {
   const risks: Risk[] = []
-  const add = (label: string, names: string[]) => {
-    if (names.length > 0) risks.push({ label, names: [...new Set(names)] })
+  const add = (label: string, entries: Entry[], auto?: true) => {
+    if (entries.length === 0) return
+    const found = new Map<string, Set<string>>()
+    for (const [name, text] of entries) {
+      const texts = found.get(name) ?? new Set()
+      if (text) texts.add(text)
+      found.set(name, texts)
+    }
+    risks.push({ label, names: [...found.keys()], texts: [...found.values()].map((texts) => [...texts].join('\n') || null), auto })
   }
   const json = (path: string) => readConfig(join(folder, path)).catch((): JsonObject => ({}))
-  const keysOf = (value: unknown): string[] =>
-    isObject(value) ? Object.keys(value) : pathsOf(value)
+  const serversOf = (value: unknown): Entry[] =>
+    isObject(value) ? Object.entries(value).map(([name, server]) => [name, serverText(server)]) : pathsOf(value).map((path) => [path])
   const wrapped = (file: JsonObject, key: string): unknown => (isObject(file[key]) ? file[key] : file)
+  const read = textReader(folder)
 
-  const hooks = [...keysOf(wrapped(await json('hooks/hooks.json'), 'hooks')), ...declared.flatMap((one) => keysOf(one['hooks']))]
-  const load: string[] = []
+  const hooks = await hookEntries(folder, [wrapped(await json('hooks/hooks.json'), 'hooks'), ...declared.map((one) => one['hooks'])])
+  const load: Entry[] = []
   for (const file of files.filter((path) => path.endsWith('.md'))) {
     const text = await readFile(join(folder, file), 'utf8')
-    if (/^---[\s\S]*?^hooks:/m.test(text.split(/\r?\n---/)[0] ?? '')) hooks.push(file)
+    if (/^---[\s\S]*?^hooks:/m.test(text.split(/\r?\n---/)[0] ?? '')) hooks.push([file, await headerHooks(folder, text)])
     // 참고 문서에 적힌 것은 실행되지 않는다.
     if (basename(file) !== 'SKILL.md' && !file.startsWith('commands/')) continue
-    // 스킬과 명령어는 `!`명령`` 표시가 있으면 불러올 때 그 명령을 실행한다.
-    if (/(^|\s)!`[^`]+`/.test(text) || /^```!/m.test(text)) load.push(file)
+    const commands = loadCommands(text)
+    if (commands) load.push([file, commands])
   }
-  add('훅 (정해진 때마다 자동으로 실행)', hooks)
-  add('불러올 때 실행되는 명령', load)
+  add('훅 (정해진 때마다 자동으로 실행)', hooks, true)
+  add('불러올 때 실행되는 명령', load, true)
   add('MCP (외부 프로그램 연결)', [
-    ...keysOf(wrapped(await json('.mcp.json'), 'mcpServers')),
-    ...declared.flatMap((one) => keysOf(one['mcpServers']))
-  ])
+    ...serversOf(wrapped(await json('.mcp.json'), 'mcpServers')),
+    ...declared.flatMap((one) => serversOf(one['mcpServers']))
+  ], true)
   add('백그라운드 프로그램', [
-    ...keysOf(await json('.lsp.json')),
-    ...declared.flatMap((one) => keysOf(one['lspServers'])),
-    ...files.filter((file) => file === 'monitors/monitors.json')
-  ])
-  add('실행 파일', files.filter((file) => PROGRAMS.has(extname(file).toLowerCase()) || file.startsWith('bin/')))
-  add('스크립트', files.filter((file) => SCRIPTS.has(extname(file).toLowerCase()) && !file.startsWith('bin/')))
+    ...serversOf(await json('.lsp.json')),
+    ...declared.flatMap((one) => serversOf(one['lspServers'])),
+    ...(files.includes('monitors/monitors.json') ? [['monitors/monitors.json', await read('monitors/monitors.json')] satisfies Entry] : [])
+  ], true)
+  const programs: Entry[] = []
+  const scripts: Entry[] = []
+  for (const file of files) {
+    const type = extname(file).toLowerCase()
+    if (PROGRAMS.has(type)) programs.push([file])
+    else if (file.startsWith('bin/')) programs.push([file, await read(file)])
+    else if (SCRIPTS.has(type)) scripts.push([file, (await read(file)) ?? '(글자로 읽을 수 없는 파일입니다.)'])
+    else if (type === '' && (await startsAsScript(join(folder, file)))) scripts.push([file, await read(file)])
+  }
+  add('실행 파일', programs)
+  add('스크립트', scripts)
   return risks
+}
+
+/** 확장자가 없어도 첫 줄에 `#!`가 있으면 스크립트다. */
+async function startsAsScript(path: string): Promise<boolean> {
+  const file = await open(path).catch(() => undefined)
+  if (!file) return false
+  try {
+    return (await file.read(Buffer.alloc(2), 0, 2, 0)).buffer.toString('latin1') === '#!'
+  } finally {
+    await file.close()
+  }
 }
 
 const pathsOf = (value: unknown): string[] =>

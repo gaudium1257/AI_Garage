@@ -2,7 +2,7 @@ import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
 import type { Found, McpHit, McpPreview, McpRequest, PluginHit, SkillHit } from '../shared/explore'
-import type { CodexFit, InstallPreview, InstallResult, Inspection, Tool } from '../shared/install'
+import type { CodexFit, InstallPreview, InstallResult, Inspection, Risk, Tool } from '../shared/install'
 import type { CliAction, CliReport, Package } from '../shared/clis'
 import { isCodex, pairsOf, type Inventory, type Item } from '../shared/items'
 import type { Preset, PresetPreview } from '../shared/presets'
@@ -22,10 +22,12 @@ import type { GitHub } from './install/github'
 import { Installer } from './install/installer'
 import { parsePasted } from './install/pasted'
 import { SkillRecords } from './install/records'
+import { filesIn, risksOf } from './install/scan'
 import { Updater } from './install/updater'
 import { Presets } from './presets'
 import { Projects } from './projects'
 import type { Backups } from './safety/backups'
+import { readConfig } from './safety/config-file'
 import { Summaries, promptFor } from './summaries'
 import { Trash } from './trash'
 import { UnexpectedToolResult, type ToolModule } from './tool-module'
@@ -220,6 +222,18 @@ export class Garage {
       if (!skill) return preview
       return { ...preview, codex: { ...(await codexFit(skill.folder, mcpFinder(codex.items))), conflict: codexConflict(skill.name, codex) } }
     })
+  }
+
+  /** 설치된 것에 들어 있는 명령과 스크립트 */
+  async contents(itemId: string): Promise<Risk[]> {
+    const item = this.shown.get(itemId)
+    if (!item?.folder || item.kind === 'mcp') throw new Error('내용을 볼 수 있는 폴더가 없습니다. 목록을 새로 고치세요.')
+    const { folder } = item
+    const files = await filesIn(folder)
+    if (item.kind === 'skill') return risksOf(folder, files)
+    const manifests = ['.claude-plugin', '.codex-plugin'].map((place) => readConfig(join(folder, place, 'plugin.json')).catch(() => ({})))
+    const entry = isCodex(itemId) ? {} : await this.tool.pluginEntry(itemId).catch(() => ({}))
+    return risksOf(folder, files, [entry, ...(await Promise.all(manifests))])
   }
 
   codexFit(itemId: string): Promise<CodexFit> {

@@ -63,7 +63,7 @@ describe('스킬 설치', () => {
     expect(one.missing).toEqual(['unity (MCP)'])
     expect(one.warnings.join()).toContain('skills/one/link')
     const two = await garage.previewInstall(found.token, 'skill:skills/two')
-    expect(two.risks).toEqual([{ label: '불러올 때 실행되는 명령', names: ['SKILL.md'] }])
+    expect(two.risks).toMatchObject([{ label: '불러올 때 실행되는 명령', names: ['SKILL.md'], texts: ['git status'], auto: true }])
   })
 
   it('파일만 복사하고, 출처와 기록을 남긴다', async () => {
@@ -154,7 +154,7 @@ describe('플러그인 설치', () => {
       'x/y': { files: { 'sub/bin/tool': '', 'other.py': '' }, sha }
     })
     const { token } = await garage.inspect('o/r')
-    expect((await garage.previewInstall(token, 'plugin:p@m')).risks).toEqual([{ label: '실행 파일', names: ['bin/tool'] }])
+    expect((await garage.previewInstall(token, 'plugin:p@m')).risks).toMatchObject([{ label: '실행 파일', names: ['bin/tool'] }])
     expect(requests).toContain(`https://codeload.github.com/x/y/tar.gz/${sha}`)
   })
 

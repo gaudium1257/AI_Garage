@@ -477,6 +477,21 @@ summary {
   cursor: pointer;
   font-weight: 600;
 }
+details ul.contents {
+  max-height: 460px;
+  list-style: none;
+  padding-left: 14px;
+}
+.contents summary {
+  font-weight: 400;
+}
+.contents pre {
+  font-family: Consolas, "Malgun Gothic", monospace;
+  max-height: 320px;
+  overflow: auto;
+  margin: 6px 0;
+  font-size: 12.5px;
+}
 .clamp {
   display: -webkit-box;
   -webkit-box-orient: vertical;

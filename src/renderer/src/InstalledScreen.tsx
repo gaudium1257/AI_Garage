@@ -7,6 +7,7 @@ import { NATURES, type Summary, type SummaryReport } from '../../shared/summary'
 import type { UpdateReport, UpdateStatus } from '../../shared/updates'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
+import { ContentsSection } from './ContentsSection'
 import { NeedsSection } from './NeedsSection'
 import { CodexReasons } from './ToolChoice'
 import { UpdateSection } from './UpdateSection'
@@ -488,6 +489,7 @@ function Detail({ item, pair, pairBusy, pairStatus, hasCodex, toggle, copy, item
         )}
       </dl>
       {item.kind === 'skill' && needs && <NeedsSection item={item} needs={needs} setNeeds={setNeeds} clis={clis} changing={changingCli} askInstall={askInstall} attempt={attempt} />}
+      {item.folder && item.kind !== 'mcp' && <ContentsSection itemId={item.id} />}
       {(item.folder || (item.kind === 'mcp' && !item.lock && !project)) && (
         <div className="buttons">
           {item.folder && (

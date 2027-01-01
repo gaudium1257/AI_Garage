@@ -24,6 +24,7 @@ const api: GarageApi = {
   inspectPlugin: (id) => call('inspectPlugin', id),
   previewInstall: (token, key) => call('previewInstall', token, key),
   install: (token, key, approval, tools) => call('install', token, key, approval, tools),
+  contents: (itemId) => call('contents', itemId),
   codexFit: (itemId) => call('codexFit', itemId),
   copySkill: (itemId) => call('copySkill', itemId),
   updates: (force) => call('updates', force),

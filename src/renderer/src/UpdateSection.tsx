@@ -3,7 +3,7 @@ import type { Item } from '../../shared/items'
 import type { UpdatePreview, UpdateStatus } from '../../shared/updates'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
-import { Risks } from './Risks'
+import { CONTENTS_TITLE, Risks } from './Risks'
 import { KIND_NAMES, fullName, whenApplied } from './view'
 
 interface Props {
@@ -93,7 +93,7 @@ export function UpdateSection({ item, status, refreshAll, attempt }: Props) {
             {preview.changed.length + preview.added.length + preview.removed.length === 0 && (
               <p>바뀌는 파일을 찾지 못했습니다.</p>
             )}
-            {preview.risks.length > 0 && <h3>새 버전의 위험 신호</h3>}
+            {preview.risks.length > 0 && <h3>새 버전에 {CONTENTS_TITLE}</h3>}
             <Risks risks={preview.risks} />
           </div>
         </Confirm>

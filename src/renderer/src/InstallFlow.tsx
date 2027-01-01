@@ -3,7 +3,7 @@ import type { InstallPreview, Inspection, Tool } from '../../shared/install'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
 import { Description } from './Description'
-import { Risks } from './Risks'
+import { CONTENTS_NOTE, CONTENTS_TITLE, Risks } from './Risks'
 import { CodexReasons, ToolChoice } from './ToolChoice'
 import { KIND_NAMES, appliedTo, formatSize, formatTime } from './view'
 
@@ -151,12 +151,12 @@ function Preview({ preview, attempt, tools, setTools, installing, install, back 
         <dt>없는 것 (추정)</dt>
         <dd>{missing.length > 0 ? `${missing.join(', ')}. 없으면 일부 기능이 안 될 수 있습니다.` : '발견되지 않음'}</dd>
       </dl>
-      <h3>위험 신호</h3>
+      <h3>{CONTENTS_TITLE}</h3>
       {risks.length === 0 ? (
-        <p className="dim">실행되는 파일이 발견되지 않았습니다. 안전하다는 보장은 아닙니다.</p>
+        <p className="dim">발견되지 않았습니다. 클로드가 다른 명령을 실행할 수 있어 안전하다는 보장은 아닙니다.</p>
       ) : (
         <>
-          <p className="dim">아래 파일은 클로드가 쓰거나 자동으로 실행될 수 있습니다. 믿을 수 있는 곳인지 확인하세요.</p>
+          <p className="dim">{CONTENTS_NOTE} 이름을 누르면 내용이 보입니다. 믿을 수 있는 곳인지 확인하세요.</p>
           <Risks risks={risks} />
         </>
       )}

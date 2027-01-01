@@ -35,6 +35,7 @@ export function registerIpc(garage: Garage, backupFolder: string, self: SelfUpda
     previewInstall: (token, key) => garage.previewInstall(text(token), text(key)),
     install: (token, key, approval, tools) =>
       garage.install(text(token), text(key), optional(approval), toolsOf(tools)),
+    contents: (itemId) => garage.contents(text(itemId)),
     codexFit: (itemId) => garage.codexFit(text(itemId)),
     copySkill: (itemId) => garage.copySkill(text(itemId)),
     updates: (force) => garage.updates(flag(force)),

@@ -59,6 +59,8 @@ export interface ToolModule {
   skillFolder(id: string): Promise<{ name: string; folder: string }>
   /** 스킬이 원래 있어야 할 자리 */
   skillPlace(name: string): string
+  /** 받아 둔 마켓플레이스 목록에 적힌 이 플러그인의 정보 */
+  pluginEntry(id: string): Promise<JsonObject>
   /** 마켓플레이스 정보를 새로 받아, 설치된 플러그인의 최신 정보를 찾는다. */
   refreshedPlugins(): Promise<CatalogPlugin[]>
   /** 버전이 바뀌었는지, 또는 먼저 허락받아야 하는 명령 */

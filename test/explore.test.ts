@@ -93,7 +93,7 @@ describe('플러그인 탐색', () => {
   it('미리보기는 실제로 설치되는 커밋의 내용을 보여 준다', async () => {
     const { garage, requests } = await setup({ 'x/pinned': { files: { 'bin/tool': '' }, sha: SHA } })
     const { token, pick } = await garage.inspectPlugin('pinned@m')
-    expect((await garage.previewInstall(token, pick!)).risks).toEqual([{ label: '실행 파일', names: ['bin/tool'] }])
+    expect((await garage.previewInstall(token, pick!)).risks).toMatchObject([{ label: '실행 파일', names: ['bin/tool'] }])
     expect(requests).toContain(`https://codeload.github.com/x/pinned/tar.gz/${SHA}`)
   })
 
