@@ -66,7 +66,7 @@ export function registerIpc(garage: Garage, backupFolder: string): void {
     },
     listHistory: () => garage.listHistory(),
     listBackups: () => garage.listBackups(),
-    restoreBackup: (backupId, project) => garage.restoreBackup(text(backupId), optional(project)),
+    restoreBackup: (backupId, project, tool) => garage.restoreBackup(text(backupId), optional(project), tool === 'codex' ? tool : undefined),
     listPresets: () => garage.listPresets(),
     savePreset: (name) => garage.savePreset(text(name)),
     removePreset: (id) => garage.removePreset(text(id)),

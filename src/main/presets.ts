@@ -89,6 +89,6 @@ const isSaved = (value: unknown): value is Saved =>
 /** 스위치가 있는 것. 목록을 다 읽지 못했으면 없는 것으로 오해하지 않도록 멈춘다. */
 function switchable(inventory: Inventory): Item[] {
   const problem = inventory.problems[0]
-  if (problem) throw new Error(`설치된 목록을 다 읽지 못해 프리셋을 쓸 수 없습니다. ${problem.message}`)
+  if (problem) throw new Error(`설치된 목록을 다 읽지 못해 프리셋을 쓸 수 없습니다. ${problem.tool ? 'Codex: ' : ''}${problem.message}`)
   return inventory.items.filter((item) => !item.partOf && !item.lock)
 }

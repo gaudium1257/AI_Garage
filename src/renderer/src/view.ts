@@ -1,5 +1,5 @@
 import type { CliAction } from '../../shared/clis'
-import type { Item, ItemKind, Lock } from '../../shared/items'
+import { isCodex, type Item, type ItemKind, type Lock } from '../../shared/items'
 import type { Choice, ProjectState } from '../../shared/projects'
 import type { Summary } from '../../shared/summary'
 
@@ -20,6 +20,11 @@ export const WHEN_APPLIED: Record<ItemKind, string> = {
   plugin: '새 세션부터 적용됩니다. 열린 세션에서는 /reload-plugins를 입력하세요.',
   mcp: '새 세션부터 적용됩니다.'
 }
+
+export const whenApplied = (item: Pick<Item, 'id' | 'kind'>): string => (isCodex(item.id) ? 'Codex를 다시 시작하면 적용됩니다.' : WHEN_APPLIED[item.kind])
+
+/** 같은 이름이 두 도구에 있을 수 있어 Codex의 것은 표시한다. */
+export const fullName = (item: Item): string => (isCodex(item.id) ? `${item.name} (Codex)` : item.name)
 
 export interface Group {
   title: string
@@ -84,16 +89,21 @@ const PC_WIDE_MCP: Lock = {
   where: '이 프로젝트에서 연 Claude Code의 /mcp'
 }
 
+const PC_WIDE_CODEX: Lock = {
+  reason: 'Codex의 항목은 프로젝트별로 바꿀 수 없습니다.',
+  where: '위쪽 범위의 PC 전체'
+}
+
 /** 이 프로젝트에서 실제로 켜지는지로 바꾼 목록. 프로젝트 설정이 PC 설정보다 우선한다. */
 export function itemsInProject(items: Item[], project: ProjectState): Item[] {
   const enabledOf = (item: Item) => {
-    const value = item.lock || item.kind === 'mcp' ? undefined : (project.choices[item.id] ?? project.shared[item.id])
+    const value = item.lock || item.kind === 'mcp' || isCodex(item.id) ? undefined : (project.choices[item.id] ?? project.shared[item.id])
     return value ? value === 'on' : item.enabled
   }
   const parents = new Map(items.map((item) => [item.id, enabledOf(item)]))
   const inherited = items.map((item) => ({
     ...item,
-    lock: item.kind === 'mcp' && !item.partOf ? PC_WIDE_MCP : item.lock,
+    lock: isCodex(item.id) ? (item.lock ?? PC_WIDE_CODEX) : item.kind === 'mcp' && !item.partOf ? PC_WIDE_MCP : item.lock,
     enabled: item.partOf ? (parents.get(item.partOf) ?? item.enabled) : enabledOf(item)
   }))
   return [...inherited, ...project.servers]

@@ -1,0 +1,145 @@
+import { access, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { ClaudeModule } from '../src/main/claude'
+import { McpShelf } from '../src/main/claude/mcp-shelf'
+import { claudePaths } from '../src/main/claude/paths'
+import { CodexModule } from '../src/main/codex'
+import { Garage } from '../src/main/garage'
+import { Backups } from '../src/main/safety/backups'
+import { pairsOf } from '../src/shared/items'
+import { fakeCodex } from './fake-codex'
+import { fakeGitHub } from './fake-github'
+import { fakeHome } from './fake-home'
+import { fakeCipher } from './fake-mcp'
+
+const skill = (description = '시험') => `---\nname: x\n${description && `description: ${description}\n`}---\n본문`
+const server = { command: 'C:\\bin\\run.exe', args: ['--key', 'secret1'], env: { KEY: 'secret2' }, cwd: 'C:/x' }
+
+async function setup(config: object = {}) {
+  const root = await fakeHome({
+    'claude/settings.json': {},
+    'claude/skills/both/SKILL.md': skill(),
+    'agents/skills/both/SKILL.md': skill(),
+    'agents/skills/broken/SKILL.md': skill(''),
+    'codex/skills/old/SKILL.md': skill('예전'),
+    'elsewhere/linked/SKILL.md': skill(),
+    'codex/config.toml': { mcp_servers: { a: server, b: { url: 'https://x.test/mcp?key=secret3', enabled: true } }, plugins: { 'p@m': { enabled: true } }, ...config }
+  })
+  const codex = fakeCodex(root)
+  const data = join(root, 'data')
+  const backups = new Backups(join(data, 'backups'))
+  const claude = new ClaudeModule(claudePaths(join(root, 'claude')), async () => ({ code: 0, stdout: '[]', stderr: '' }), backups)
+  const module = new CodexModule(codex.paths, codex.withCodex, backups, data, new McpShelf(join(data, 'codex-mcp.json'), fakeCipher))
+  const garage = new Garage(claude, backups, data, fakeGitHub({}).github, undefined, undefined, undefined, module)
+  const exists = (path: string) => access(join(root, path)).then(() => true, () => false)
+  return { root, data, garage, codex, exists }
+}
+
+it('Codex의 것을 함께 보여 주고, 같은 스킬은 Claude Code의 것과 짝을 짓는다', async () => {
+  const { garage } = await setup()
+  const { items, problems } = await garage.list()
+  expect(problems).toEqual([])
+  expect(items.map((item) => item.id).sort()).toEqual([
+    'codex:mcp:a', 'codex:mcp:b', 'codex:plugin:p@m', 'codex:skill::codex/old', 'codex:skill::system/imagegen', 'codex:skill:both', 'codex:skill:broken', 'skill:both'
+  ])
+  expect([...pairsOf(items)].map(([id, pair]) => [id, pair.id])).toEqual([['skill:both', 'codex:skill:both']])
+  expect(items.find((item) => item.id === 'codex:skill:broken')?.lock?.reason).toContain('description')
+  expect(JSON.stringify(items)).not.toContain('secret')
+})
+
+it('Codex가 없으면 Claude Code의 것만 보인다', async () => {
+  const { garage, codex } = await setup()
+  codex.control.installed = false
+  const { items, problems } = await garage.list()
+  expect(items.map((item) => item.id)).toEqual(['skill:both'])
+  expect(problems).toEqual([])
+  await expect(garage.setEnabled('codex:skill:both', false)).rejects.toThrow('Codex가 없습니다')
+})
+
+it.each(['codex:skill:both', 'codex:skill::codex/old', 'codex:plugin:p@m', 'codex:mcp:a', 'codex:mcp:b'])('%s만 끄고, 되돌리면 설정이 처음과 같다', async (id) => {
+  const { garage, codex, root } = await setup({ off: [] })
+  const enabled = async () => (await garage.list()).items.filter((item) => !item.enabled && !item.lock).map((item) => item.id)
+  const before = await codex.config()
+  const entry = await garage.setEnabled(id, false)
+  expect(await enabled()).toEqual([id])
+  expect(await garage.setEnabled(id, false)).toBeNull()
+  expect(JSON.parse(await readFile(join(root, 'claude/settings.json'), 'utf8'))).toEqual({})
+  await garage.undo(entry!.id)
+  expect(await codex.config()).toEqual(before)
+  expect((await garage.listBackups()).every((backup) => backup.tool === 'codex')).toBe(true)
+})
+
+it('바꿨다고 답하고 바꾸지 않았으면 알린다', async () => {
+  const { garage, codex } = await setup()
+  codex.control.ignore = true
+  for (const id of ['codex:skill:both', 'codex:plugin:p@m', 'codex:mcp:a']) await expect(garage.setEnabled(id, false)).rejects.toThrow('그대로')
+  await expect(garage.remove('codex:mcp:a', false)).rejects.toThrow('그대로')
+  expect(await garage.listTrash()).toEqual([])
+  expect(await garage.listHistory()).toEqual([])
+})
+
+it('설정 파일이 망가졌으면 이유를 알리고 Claude Code는 그대로 쓴다', async () => {
+  const { garage, codex } = await setup()
+  await codex.reset()
+  const { items, problems } = await garage.list()
+  expect(items.map((item) => item.id)).toEqual(['skill:both'])
+  expect(problems).toHaveLength(3)
+  expect(problems.every((problem) => problem.tool === 'codex' && problem.message.includes('config.toml'))).toBe(true)
+  await garage.setEnabled('skill:both', false)
+})
+
+it.each([['codex:skill:both', 'agents/skills/both'], ['codex:skill::codex/old', 'codex/skills/old']])('%s 삭제하고 원래 자리에 복구한다', async (id, place) => {
+  const { garage, exists } = await setup()
+  await garage.remove(id, false)
+  expect(await exists(place)).toBe(false)
+  expect(await exists('claude/skills/both')).toBe(true)
+  const [entry] = await garage.listTrash()
+  expect(entry).toMatchObject({ tool: 'codex', name: place.split('/').at(-1) })
+  await garage.restoreTrash(entry!.id)
+  expect(await exists(`${place}/SKILL.md`)).toBe(true)
+  expect(await garage.listTrash()).toEqual([])
+})
+
+it('다른 폴더에 연결되었거나 내장된 스킬은 삭제하지 않는다', async () => {
+  const { garage, codex, exists, root } = await setup()
+  codex.control.linked.push(join(root, 'elsewhere/linked'), join(root, 'claude/skills/both'))
+  for (const id of ['codex:skill::link/linked', 'codex:skill::link/both', 'codex:skill::system/imagegen']) {
+    await expect(garage.remove(id, false)).rejects.toThrow('연결된')
+  }
+  expect(await exists('elsewhere/linked/SKILL.md')).toBe(true)
+  expect(await exists('claude/skills/both/SKILL.md')).toBe(true)
+})
+
+it('Claude Code가 링크로 함께 쓰는 폴더는 삭제하지 않는다', async () => {
+  const { garage, exists, root } = await setup()
+  const { rm, symlink } = await import('node:fs/promises')
+  await rm(join(root, 'claude/skills/both'), { recursive: true })
+  await symlink(join(root, 'agents/skills/both'), join(root, 'claude/skills/both'), 'junction')
+  await expect(garage.remove('codex:skill:both', false)).rejects.toThrow('함께 쓰고')
+  expect(await exists('agents/skills/both/SKILL.md')).toBe(true)
+})
+
+it('MCP를 삭제하면 암호화해 보관하고, 복구하면 설정이 처음과 같다', async () => {
+  const { garage, codex, data } = await setup()
+  await garage.remove('codex:mcp:a', false)
+  expect((await codex.config()).mcp_servers).not.toHaveProperty('a')
+  expect(await readFile(join(data, 'codex-mcp.json'), 'utf8')).not.toContain('secret')
+  await garage.restoreTrash((await garage.listTrash())[0]!.id)
+  expect((await codex.config()).mcp_servers?.['a']).toEqual(server)
+  expect(await readFile(join(data, 'history.json'), 'utf8')).not.toContain('secret')
+})
+
+it('플러그인을 지우고, 프리셋은 두 도구의 상태를 함께 되돌린다', async () => {
+  const { garage, codex } = await setup()
+  const [preset] = await garage.savePreset('모두 켬')
+  await garage.setEnabled('codex:skill:both', false)
+  await garage.setEnabled('skill:both', false)
+  expect((await garage.previewPreset(preset!.id)).enable).toEqual(['both', 'both (Codex)'])
+  const entry = await garage.applyPreset(preset!.id)
+  expect((await codex.config()).off).toEqual([])
+  await garage.undo(entry!.id)
+  expect((await codex.config()).off).toHaveLength(1)
+  await garage.remove('codex:plugin:p@m', false)
+  expect((await codex.config()).plugins).toEqual({})
+})

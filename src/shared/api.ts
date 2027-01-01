@@ -66,7 +66,7 @@ export interface GarageApi {
   eraseTrash(trashIds: string[]): Promise<void>
   listHistory(): Promise<HistoryEntry[]>
   listBackups(): Promise<BackupEntry[]>
-  restoreBackup(backupId: string, project?: string): Promise<void>
+  restoreBackup(backupId: string, project?: string, tool?: 'codex'): Promise<void>
   listPresets(): Promise<Preset[]>
   /** PC 전체의 지금 상태를 저장한다. */
   savePreset(name: string): Promise<Preset[]>

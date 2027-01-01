@@ -23,6 +23,8 @@ export interface BackupEntry {
   id: string
   original: boolean
   savedAt: string
+  /** Codex 설정 파일의 백업 */
+  tool?: 'codex'
   /** 프로젝트 설정 파일의 백업이면 그 폴더 */
   project?: string
 }

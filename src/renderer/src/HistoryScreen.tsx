@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { BackupEntry, HistoryAction, HistoryEntry } from '../../shared/history'
+import { isCodex } from '../../shared/items'
 import type { TrashEntry } from '../../shared/trash'
 import type { Attempt } from './App'
 import { Confirm } from './Confirm'
@@ -54,7 +55,7 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
             {ofDay.map((entry) => (
               <li key={entry.id}>
                 <span>
-                  <b>{entry.name}</b> {entry.kind === 'cli' ? 'CLI' : entry.kind !== 'preset' && KIND_NAMES[entry.kind]} <span className={DID[entry.action]}>{ACTIONS[entry.action]}</span>
+                  <b>{entry.name}</b> {isCodex(entry.itemId) && 'Codex '}{entry.kind === 'cli' ? 'CLI' : entry.kind !== 'preset' && KIND_NAMES[entry.kind]} <span className={DID[entry.action]}>{ACTIONS[entry.action]}</span>
                   <span className="dim block">
                     {formatClock(entry.at)}
                     {entry.project && `, ${folderName(entry.project)} 프로젝트에서만`}
@@ -82,7 +83,7 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
         {trash.map((entry) => (
           <li key={entry.id}>
             <span>
-              <b>{entry.name}</b> {KIND_NAMES[entry.kind]} {entry.previousVersion && '이전 버전'}
+              <b>{entry.name}</b> {entry.tool && 'Codex '}{KIND_NAMES[entry.kind]} {entry.previousVersion && '이전 버전'}
               <span className="dim block">{formatTime(entry.deletedAt)}</span>
             </span>
             <span className="buttons">
@@ -103,15 +104,15 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
       )}
 
       <h2>설정 파일 백업</h2>
-      <p className="dim">Claude Code 설정 파일 전체를 그때로 되돌립니다. 최초 원본 1개와 최근 10개를 보관합니다.</p>
+      <p className="dim">Claude Code나 Codex의 설정 파일 전체를 그때로 되돌립니다. 최초 원본 1개와 최근 10개를 보관합니다.</p>
       {entries && backups.length === 0 && <p className="empty">아직 백업이 없습니다. 처음 바꿀 때 만들어집니다.</p>}
       <ul className="records">
         {backups.map((backup) => (
-          <li key={`${backup.project ?? ''} ${backup.id}`}>
+          <li key={`${backup.project ?? backup.tool ?? ''} ${backup.id}`}>
             <span>
               {formatTime(backup.savedAt)}
               {backup.original && <b> 최초 원본</b>}
-              <span className="dim block">{backup.project ? `${folderName(backup.project)} 프로젝트` : 'PC 전체'}</span>
+              <span className="dim block">{backup.project ? `${folderName(backup.project)} 프로젝트` : `${backup.tool ? 'Codex' : 'Claude Code'}, PC 전체`}</span>
             </span>
             <button className="act" onClick={() => setRestoring(backup)}>
               파일 전체 되돌리기
@@ -143,14 +144,14 @@ export function HistoryScreen({ undo, attempt, refreshItems }: Props) {
           close={() => setRestoring(null)}
           confirm={() =>
             void attempt(async () => {
-              await window.garage.restoreBackup(restoring.id, restoring.project)
+              await window.garage.restoreBackup(restoring.id, restoring.project, restoring.tool)
               await refreshItems()
               return { text: '설정 파일을 되돌렸습니다. 새 세션부터 적용됩니다.' }
             }).then(load)
           }
         >
           <p>
-            {restoring.project ? `${folderName(restoring.project)} 프로젝트의 ` : 'PC 전체 '}설정이 {formatTime(restoring.savedAt)} 상태로 돌아갑니다. 그 뒤에 Claude Code에서 바꾼 모델, 권한 같은 다른 설정도 함께
+            {restoring.project ? `${folderName(restoring.project)} 프로젝트의 ` : restoring.tool ? 'Codex ' : 'PC 전체 '}설정이 {formatTime(restoring.savedAt)} 상태로 돌아갑니다. 그 뒤에 {restoring.tool ? 'Codex' : 'Claude Code'}에서 바꾼 모델, 권한 같은 다른 설정도 함께
             사라집니다. 지금 상태는 백업에 남습니다.
           </p>
         </Confirm>

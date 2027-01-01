@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { argumentsOf, type Cli, type CliAction, type CliReport } from '../../shared/clis'
-import type { Inventory, Item } from '../../shared/items'
+import { isCodex, pairsOf, type Inventory, type Item } from '../../shared/items'
 import type { Choice, Project, ProjectState } from '../../shared/projects'
 import type { SummaryReport } from '../../shared/summary'
 import type { UpdateReport } from '../../shared/updates'
@@ -12,7 +12,7 @@ import { HistoryScreen } from './HistoryScreen'
 import { InstalledScreen } from './InstalledScreen'
 import { PresetScreen } from './PresetScreen'
 import { SettingsScreen } from './SettingsScreen'
-import { CHOICES, CLI_ACTIONS, KIND_NAMES, KIND_OBJECTS, WHEN_APPLIED, stateName, withEnabled, type Filter } from './view'
+import { CHOICES, CLI_ACTIONS, KIND_NAMES, KIND_OBJECTS, WHEN_APPLIED, fullName, stateName, whenApplied, withEnabled, type Filter } from './view'
 
 type Screen = Filter | 'cli' | 'explore' | 'presets' | 'history' | 'settings'
 
@@ -167,8 +167,8 @@ export function App() {
     show(enabled)
     const done = await attempt(async () => {
       const entry = await window.garage.setEnabled(id, enabled)
-      let text = `${item.name}: ${stateName(enabled)}. ${WHEN_APPLIED[item.kind]}`
-      if (item.kind === 'skill' && !enabled && !localStorage.getItem(READ_SKILL_NOTICE)) {
+      let text = `${fullName(item)}: ${stateName(enabled)}. ${whenApplied(item)}`
+      if (item.kind === 'skill' && !isCodex(id) && !enabled && !localStorage.getItem(READ_SKILL_NOTICE)) {
         localStorage.setItem(READ_SKILL_NOTICE, '1')
         text += ' 클로드가 이미 읽은 스킬은 그 대화에 내용이 남습니다.'
       }
@@ -183,7 +183,7 @@ export function App() {
       await window.garage.remove(item.id, withData)
       await refreshAll()
       const where = item.kind !== 'plugin' ? ' 기록의 휴지통에서 복구할 수 있습니다.' : ''
-      return { text: `${item.name} ${KIND_OBJECTS[item.kind]} 삭제했습니다.${where} ${WHEN_APPLIED[item.kind]}` }
+      return { text: `${fullName(item)} ${KIND_OBJECTS[item.kind]} 삭제했습니다.${where} ${whenApplied(item)}` }
     })
 
   async function changeCli({ command, package: shown }: Cli, action: CliAction) {
@@ -216,8 +216,10 @@ export function App() {
     })
   }
 
+  /** 두 도구에 모두 있는 것은 하나로 센다. */
+  const twice = new Set([...pairsOf(inventory?.items ?? []).values()].map((item) => item.id))
   const count = (filter: Filter) =>
-    inventory?.items.filter((item) => filter === 'all' || item.kind === filter).length ?? ''
+    inventory?.items.filter((item) => !twice.has(item.id) && (filter === 'all' || item.kind === filter)).length ?? ''
   const menu = (name: Screen, label: string, extra?: { child?: boolean; count?: number | string }) => (
     <button
       className={extra?.child ? 'child' : undefined}
