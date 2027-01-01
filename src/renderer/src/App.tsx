@@ -215,6 +215,7 @@ export function App() {
     })
 
   async function changeCli({ command, package: shown }: Cli, action: CliAction) {
+    if (appProgress !== null) return setNotice({ text: 'AI Garage를 업데이트하는 중입니다. 앱이 다시 열린 뒤에 하세요.', error: true })
     setChangingCli(command)
     await attempt(async () => {
       const note = await window.garage.changeCli(command, action, shown!)
@@ -235,6 +236,8 @@ export function App() {
   async function updateApp() {
     if (changingCli) return setNotice({ text: `${changingCli} 작업이 끝난 뒤에 업데이트하세요.`, error: true })
     setNotice(null)
+    // 받은 정도가 설정에 나온다.
+    setScreen('settings')
     setAppProgress(0)
     const timer = setInterval(() => void window.garage.appProgress().then(setAppProgress, () => undefined), 500)
     await attempt(async () => {
