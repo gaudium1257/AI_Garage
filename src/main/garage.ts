@@ -1,9 +1,10 @@
+import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
 import type { Found, McpHit, McpPreview, McpRequest, PluginHit, SkillHit } from '../shared/explore'
 import type { InstallPreview, InstallResult, Inspection } from '../shared/install'
 import type { CliAction, CliReport, Package } from '../shared/clis'
-import type { Inventory, Item } from '../shared/items'
+import { isCodex, pairsOf, type Inventory, type Item } from '../shared/items'
 import type { Preset, PresetPreview } from '../shared/presets'
 import type { Choice, Project, ProjectState } from '../shared/projects'
 import type { FoundText, Nature, SummaryReport } from '../shared/summary'
@@ -12,6 +13,7 @@ import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from '..
 import { History, isSuperseded, publicEntry, type PresetBefore } from './history'
 import { Clis } from './cli'
 import { realPrograms, type Programs } from './cli/programs'
+import type { CodexModule } from './codex'
 import { PluginSearch } from './explore/plugins'
 import { McpRegistry } from './explore/registry'
 import type { GitHub } from './install/github'
@@ -49,7 +51,8 @@ export class Garage {
     private readonly github: GitHub,
     private readonly isOnline: () => boolean = () => true,
     private readonly registry = new McpRegistry(() => Promise.reject(new Error('연결 없음'))),
-    programs: Programs = realPrograms(dataFolder)
+    programs: Programs = realPrograms(dataFolder),
+    private readonly codex?: CodexModule
   ) {
     this.clis = new Clis(join(dataFolder, 'needs.json'), join(dataFolder, 'clis.json'), join(dataFolder, 'cli-updates.json'), programs, isOnline)
     this.history = new History(join(dataFolder, 'history.json'))
@@ -67,7 +70,7 @@ export class Garage {
 
   list(): Promise<Inventory> {
     return this.inOrder(async () => {
-      const inventory = await this.tool.list()
+      const inventory = await this.everything()
       const records = await this.records.all()
       for (const item of inventory.items) {
         const record = item.kind === 'skill' && !item.partOf ? records[item.id.slice('skill:'.length)] : undefined
@@ -78,6 +81,23 @@ export class Garage {
     })
   }
 
+  /** Claude Code의 것 뒤에 Codex의 것을 붙인다. Codex가 없으면 Claude Code의 것만 있다. */
+  private async everything(): Promise<Inventory> {
+    const [claude, codex] = await Promise.all([this.tool.list(), this.codex?.list()])
+    return { items: [...claude.items, ...(codex?.items ?? [])], problems: [...claude.problems, ...(codex?.problems ?? [])] }
+  }
+
+  /** 항목을 켜고 끄는 도구 */
+  private of(itemId: string): Pick<ToolModule, 'setEnabled' | 'restore'> {
+    if (!isCodex(itemId)) return this.tool
+    return this.needCodex()
+  }
+
+  private needCodex(): CodexModule {
+    if (!this.codex) throw new Error('Codex를 쓸 수 없습니다.')
+    return this.codex
+  }
+
   /** 화면이 보낸 경로나 주소를 그대로 열지 않도록, 마지막으로 보여 준 목록에서 찾는다. */
   shownItem(itemId: string): Item | undefined {
     return this.shown.get(itemId)
@@ -86,13 +106,13 @@ export class Garage {
   /** 이미 원하는 상태면 null */
   setEnabled(itemId: string, enabled: boolean): Promise<HistoryEntry | null> {
     return this.write(async () => {
-      const applied = await this.tool.setEnabled(itemId, enabled)
+      const applied = await this.of(itemId).setEnabled(itemId, enabled)
       if (!applied) return null
       try {
         return await this.history.add({ itemId, action: enabled ? 'enable' : 'disable', ...applied })
       } catch (error) {
         // 기록이 없으면 되돌릴 수 없으므로 바꾸지 않은 것으로 한다.
-        await this.tool.restore(itemId, applied.before)
+        await this.of(itemId).restore(itemId, applied.before)
         throw error
       }
     })
@@ -117,7 +137,7 @@ export class Garage {
         const { path } = await this.projects.find(entry.project)
         await this.tool.restoreInProject(path, entry.itemId, entry.before)
       } else {
-        await this.tool.restore(entry.itemId, entry.before)
+        await this.of(entry.itemId).restore(entry.itemId, entry.before)
       }
       await this.history.markUndone(entryId)
     })
@@ -188,6 +208,7 @@ export class Garage {
   /** 스킬과 MCP는 휴지통에 보관하고, 플러그인은 공식 명령으로 지운다. */
   remove(itemId: string, withData: boolean): Promise<void> {
     return this.write(async () => {
+      if (isCodex(itemId)) return this.removeFromCodex(itemId)
       await this.updater.setStatus(itemId, undefined)
       if (itemId.startsWith('plugin:')) {
         const name = await this.tool.removePlugin(itemId, withData)
@@ -204,6 +225,24 @@ export class Garage {
       await this.records.set(name, undefined)
       await this.history.add({ itemId, kind: 'skill', name, action: 'remove' })
     })
+  }
+
+  private async removeFromCodex(itemId: string): Promise<void> {
+    const codex = this.needCodex()
+    const kind = itemId.split(':')[1]
+    if (kind === 'plugin' || kind === 'mcp') {
+      const name = kind === 'plugin' ? await codex.removePlugin(itemId) : await codex.removeMcp(itemId)
+      await this.history.add({ itemId, kind, name: this.nameOf(itemId, name), action: 'remove' })
+      return
+    }
+    const { name, folder } = await codex.skillFolder(itemId)
+    for (const item of (await this.tool.list()).items) {
+      if (item.folder && (await sameFolder(item.folder, folder))) {
+        throw new Error('Claude Code의 스킬이 이 폴더를 함께 쓰고 있습니다. 삭제하면 그쪽도 망가지므로, Claude Code의 스킬을 먼저 삭제하세요.')
+      }
+    }
+    await this.trash.put(folder, name, undefined, false, 'codex')
+    await this.history.add({ itemId, kind: 'skill', name: this.nameOf(itemId, name), action: 'remove' })
   }
 
   /** 인터넷이 없으면 확인하지 않고 저장해 둔 결과를 돌려준다. 확인하는 동안에도 스위치는 쓸 수 있다. */
@@ -233,19 +272,19 @@ export class Garage {
   }
 
   listSummaries(): Promise<SummaryReport> {
-    return this.inOrder(() => this.summaries.report(this.items))
+    return this.inOrder(() => this.summaries.report(this.toSummarize))
   }
 
   setSummaryMode(on: boolean): Promise<SummaryReport> {
     return this.inOrder(async () => {
       await this.summaries.setMode(on ? 'on' : 'off')
-      return this.summaries.report(this.items)
+      return this.summaries.report(this.toSummarize)
     })
   }
 
   /** 한 묶음만 요약한다. 오래 걸리므로 묻는 동안 다른 작업을 막지 않는다. */
   async summarizeNext(): Promise<SummaryReport> {
-    const batch = await this.inOrder(() => this.summaries.nextBatch(this.items))
+    const batch = await this.inOrder(() => this.summaries.nextBatch(this.toSummarize))
     if (batch.length > 0) {
       const answer = await this.tool.ask(promptFor(batch))
       await this.inOrder(() => this.summaries.save(batch, answer))
@@ -262,12 +301,18 @@ export class Garage {
     return this.inOrder(async () => {
       if (!this.shown.has(itemId)) throw new Error('항목을 찾지 못했습니다. 목록을 새로 고치세요.')
       await this.summaries.choose(itemId, nature)
-      return this.summaries.report(this.items)
+      return this.summaries.report(this.toSummarize)
     })
   }
 
   private get items(): Item[] {
     return [...this.shown.values()]
+  }
+
+  /** 두 도구에 모두 있는 것은 한 번만 요약한다. */
+  private get toSummarize(): Item[] {
+    const twice = new Set([...pairsOf(this.items).values()].map((item) => item.id))
+    return this.items.filter((item) => !twice.has(item.id))
   }
 
   /** 받아 둔 임시 파일을 지운다. */
@@ -306,7 +351,7 @@ export class Garage {
 
   listTrash(): Promise<TrashEntry[]> {
     return this.inOrder(async () =>
-      [...(await this.trash.list()), ...(await this.tool.mcpTrash())].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
+      [...(await this.trash.list()), ...(await this.tool.mcpTrash()), ...((await this.codex?.mcpTrash()) ?? [])].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
     )
   }
 
@@ -317,7 +362,17 @@ export class Garage {
         await this.history.add({ itemId: `mcp:${mcp}`, kind: 'mcp', name: mcp, action: 'restore' })
         return
       }
-      const { name } = await this.trash.meta(trashId)
+      const fromCodex = await this.codex?.restoreMcp(trashId)
+      if (fromCodex) {
+        await this.history.add({ itemId: `codex:mcp:${fromCodex}`, kind: 'mcp', name: fromCodex, action: 'restore' })
+        return
+      }
+      const { name, tool } = await this.trash.meta(trashId)
+      if (tool === 'codex') {
+        await this.trash.restore(trashId, this.needCodex().skillPlace(name))
+        await this.history.add({ itemId: `codex:skill:${name}`, kind: 'skill', name: name.split('/').at(-1)!, action: 'restore' })
+        return
+      }
       const record = await this.trash.restore(trashId, this.tool.skillPlace(name))
       if (record) await this.records.set(name, record)
       await this.updater.setStatus(`skill:${name}`, undefined)
@@ -329,7 +384,7 @@ export class Garage {
   eraseTrash(trashIds: string[]): Promise<void> {
     return this.write(async () => {
       for (const id of trashIds) {
-        if (!(await this.tool.eraseMcp(id))) await this.trash.erase(id)
+        if (!(await this.tool.eraseMcp(id)) && !(await this.codex?.eraseMcp(id))) await this.trash.erase(id)
       }
     })
   }
@@ -349,14 +404,15 @@ export class Garage {
           (await this.backups.list(this.tool.projectSettingsFile(path))).map((backup) => ({ ...backup, project: path }))
         )
       )
-      return [...(await this.backups.list(this.tool.settingsFile)), ...lists.flat()]
+      const codex = this.codex ? await this.backups.list(this.codex.settingsFile) : []
+      return [...(await this.backups.list(this.tool.settingsFile)), ...codex.map((backup) => ({ ...backup, tool: 'codex' as const })), ...lists.flat()]
     })
   }
 
   /** 설정 파일 전체를 되돌린다. 이후의 다른 변경도 사라진다. */
-  restoreBackup(backupId: string, project?: string): Promise<void> {
+  restoreBackup(backupId: string, project?: string, tool?: 'codex'): Promise<void> {
     return this.write(async () => {
-      const file = project
+      const file = tool === 'codex' ? this.needCodex().settingsFile : project
         ? this.tool.projectSettingsFile((await this.projects.find(project)).path)
         : this.tool.settingsFile
       await this.backups.restore(file, backupId)
@@ -369,7 +425,7 @@ export class Garage {
 
   savePreset(name: string): Promise<Preset[]> {
     return this.inOrder(async () => {
-      await this.presets.save(name, await this.tool.list())
+      await this.presets.save(name, await this.everything())
       return this.presets.list()
     })
   }
@@ -383,8 +439,8 @@ export class Garage {
 
   previewPreset(id: string): Promise<PresetPreview> {
     return this.inOrder(async () => {
-      const { enable, disable, added, missing } = await this.presets.plan(id, await this.tool.list())
-      const names = (items: Item[]) => items.map((item) => item.name)
+      const { enable, disable, added, missing } = await this.presets.plan(id, await this.everything())
+      const names = (items: Item[]) => items.map(labelOf)
       return { enable: names(enable), disable: names(disable), mayNeedLogin: names(disable.filter((item) => item.mayNeedLogin)), added, missing }
     })
   }
@@ -392,7 +448,7 @@ export class Garage {
   /** 하나라도 실패하면 이미 바꾼 것을 원래대로 돌린다. 바꿀 것이 없으면 null */
   applyPreset(id: string): Promise<HistoryEntry | null> {
     return this.write(async () => {
-      const { name, enable, disable } = await this.presets.plan(id, await this.tool.list())
+      const { name, enable, disable } = await this.presets.plan(id, await this.everything())
       const done: PresetBefore[] = []
       try {
         await this.switchAll([...enable.map((item) => ({ item, enabled: true })), ...disable.map((item) => ({ item, enabled: false }))], done)
@@ -415,12 +471,12 @@ export class Garage {
       let reason: unknown
       for (const target of left) {
         try {
-          const applied = await this.tool.setEnabled(target.item.id, target.enabled)
-          if (applied) done.push({ id: target.item.id, name: target.item.name, before: applied.before })
+          const applied = await this.of(target.item.id).setEnabled(target.item.id, target.enabled)
+          if (applied) done.push({ id: target.item.id, name: labelOf(target.item), before: applied.before })
         } catch (error) {
           if (error instanceof UnexpectedToolResult) throw error
           failed.push(target)
-          reason = new Error(`${target.item.name}: ${error instanceof Error ? error.message : String(error)}`)
+          reason = new Error(`${labelOf(target.item)}: ${error instanceof Error ? error.message : String(error)}`)
         }
       }
       if (failed.length === left.length) throw reason
@@ -432,7 +488,7 @@ export class Garage {
   private async rollBack(done: PresetBefore[]): Promise<string[]> {
     const left: string[] = []
     for (const { id, name, before } of [...done].reverse()) {
-      await this.tool.restore(id, before).catch(() => left.push(name))
+      await this.of(id).restore(id, before).catch(() => left.push(name))
     }
     return left
   }
@@ -502,4 +558,12 @@ export class Garage {
     this.queue = result.catch(() => undefined)
     return result
   }
+}
+
+/** 같은 이름이 두 도구에 있을 수 있어 Codex의 것은 표시한다. */
+const labelOf = (item: Item): string => (isCodex(item.id) ? `${item.name} (Codex)` : item.name)
+
+const sameFolder = async (a: string, b: string): Promise<boolean> => {
+  const [one, other] = await Promise.all([a, b].map((path) => realpath(path).catch(() => path)))
+  return one!.toLowerCase() === other!.toLowerCase()
 }

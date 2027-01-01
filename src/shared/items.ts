@@ -1,5 +1,9 @@
 export type ItemKind = 'skill' | 'plugin' | 'mcp'
 
+/** Codex의 항목은 id 앞에 이것이 붙는다. 없으면 Claude Code의 항목이다. */
+export const CODEX = 'codex:'
+export const isCodex = (id: string): boolean => id.startsWith(CODEX)
+
 export interface Lock {
   reason: string
   /** 대신 바꿀 수 있는 곳 */
@@ -32,5 +36,20 @@ export interface Item {
 export interface Inventory {
   items: Item[]
   /** 일부를 읽지 못해도 나머지는 보여 준다. */
-  problems: { kind: ItemKind; message: string }[]
+  problems: { kind: ItemKind; message: string; tool?: 'codex' }[]
+}
+
+/** Claude Code와 Codex에 모두 있는 것이면, Claude Code 쪽 id마다 Codex 쪽 항목 */
+export function pairsOf(items: Item[]): Map<string, Item> {
+  const keyOf = (item: Item) => `${item.kind} ${item.kind === 'plugin' ? item.id.replace(/^(codex:)?plugin:/, '') : item.name}`.toLowerCase()
+  const codex = new Map(items.filter((item) => isCodex(item.id) && !item.partOf).map((item) => [keyOf(item), item]))
+  const pairs = new Map<string, Item>()
+  for (const item of items) {
+    if (isCodex(item.id) || item.partOf) continue
+    const same = codex.get(keyOf(item))
+    if (!same) continue
+    pairs.set(item.id, same)
+    codex.delete(keyOf(item))
+  }
+  return pairs
 }

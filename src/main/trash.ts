@@ -13,6 +13,7 @@ interface Meta {
   /** 링크로 연결된 스킬이면 링크가 가리키던 곳. 원본은 건드리지 않는다. */
   link?: string
   record?: SkillRecord
+  tool?: 'codex'
 }
 
 /** 지운 스킬을 보관한다. 자동으로 비우지 않는다. */
@@ -28,19 +29,19 @@ export class Trash {
     const entries = await Promise.all(
       ids.map(async (id) => {
         const meta = await this.meta(id).catch(() => null)
-        return meta && { id, kind: 'skill' as const, name: meta.name, deletedAt: meta.deletedAt, previousVersion: meta.previousVersion }
+        return meta && { id, kind: 'skill' as const, name: meta.tool ? meta.name.split('/').at(-1)! : meta.name, deletedAt: meta.deletedAt, previousVersion: meta.previousVersion, tool: meta.tool }
       })
     )
     return entries.filter((entry) => entry !== null).sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
   }
 
-  async put(path: string, name: string, record?: SkillRecord, previousVersion = false): Promise<string> {
+  async put(path: string, name: string, record?: SkillRecord, previousVersion = false, tool?: 'codex'): Promise<string> {
     const id = randomUUID()
     const place = join(this.folder, id)
     await mkdir(place, { recursive: true })
     try {
       const link = (await lstat(path)).isSymbolicLink() ? await readlink(path) : undefined
-      const meta: Meta = { name, deletedAt: new Date().toISOString(), previousVersion, link, record }
+      const meta: Meta = { name, deletedAt: new Date().toISOString(), previousVersion, link, record, tool }
       // 옮기다 멈춰도 무엇인지 알 수 있게 정보를 먼저 쓴다.
       await writeFile(join(place, 'meta.json'), JSON.stringify(meta, null, 2))
       if (link === undefined) await move(path, join(place, 'content'))

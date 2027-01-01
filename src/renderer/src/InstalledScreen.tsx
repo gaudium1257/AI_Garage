@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { Cli, CliReport, Need } from '../../shared/clis'
-import type { Inventory, Item } from '../../shared/items'
+import { isCodex, pairsOf, type Inventory, type Item } from '../../shared/items'
 import type { Choice, Project, ProjectState } from '../../shared/projects'
 import { NATURES, type Summary, type SummaryReport } from '../../shared/summary'
 import type { UpdateReport, UpdateStatus } from '../../shared/updates'
@@ -8,7 +8,7 @@ import type { Attempt } from './App'
 import { Confirm } from './Confirm'
 import { NeedsSection } from './NeedsSection'
 import { UpdateSection } from './UpdateSection'
-import { CHOICES, KIND_NAMES, KIND_OBJECTS, duplicatesOf, groupItems, habitConflict, itemsInProject, stateName, type Filter } from './view'
+import { CHOICES, KIND_NAMES, KIND_OBJECTS, duplicatesOf, fullName, groupItems, habitConflict, itemsInProject, stateName, type Filter } from './view'
 
 interface Props {
   filter: Filter
@@ -73,7 +73,16 @@ export function InstalledScreen(props: Props) {
     else toggle(id, enabled)
   }
   const ownServer = (item: Item) => project?.servers.some((one) => one.id === item.id)
-  const groups = useMemo(() => groupItems(items, filter, query, summaries?.items), [items, filter, query, summaries])
+  /** 두 도구에 모두 있는 것은 Claude Code의 줄에 묶고, Codex의 스위치는 상세에 둔다. */
+  const pairs = useMemo(() => pairsOf(items), [items])
+  const groups = useMemo(() => {
+    const paired = new Set([...pairs.values()].map((item) => item.id))
+    return groupItems(items.filter((item) => !paired.has(item.id) && !paired.has(item.partOf ?? '')), filter, query, summaries?.items)
+  }, [items, pairs, filter, query, summaries])
+  const codexBadge = (item: Item) => {
+    const pair = pairs.get(item.id)
+    return pair ? `Codex ${stateName(pair.enabled)}` : isCodex(item.id) && 'Codex만'
+  }
   const conflict = habitConflict(items, summaries?.items ?? {})
   /** 플러그인은 안에 든 스킬에 필요한 것까지 본다. */
   const lacks = (item: Item, inside: Item[] = []) =>
@@ -145,9 +154,14 @@ export function InstalledScreen(props: Props) {
               </div>
             </div>
           )}
-          {!noClaude && !props.checkingClaude && inventory?.problems.map((problem) => (
+          {!noClaude && !props.checkingClaude && inventory?.problems.filter((problem) => !problem.tool).map((problem) => (
             <p key={problem.kind} className="problem" role="alert">
               {KIND_NAMES[problem.kind]} 목록을 읽지 못했습니다. {problem.message}
+            </p>
+          ))}
+          {[...new Set(inventory?.problems.filter((problem) => problem.tool).map((problem) => problem.message))].map((message) => (
+            <p key={message} className="problem" role="alert">
+              Codex의 목록을 읽지 못했습니다. {message}
             </p>
           ))}
           {summaries?.mode === 'ask' && summaries.waiting > 0 && (
@@ -193,7 +207,7 @@ export function InstalledScreen(props: Props) {
                       summary={summaries?.items[item.id]?.text}
                       selected={item.id === selected}
                       busy={busy.has(item.id)}
-                      badges={[updates.statuses[item.id]?.state === 'available' && '업데이트 있음', lacks(item, inside), item.sameAs && '중복'].filter((one) => typeof one === 'string')}
+                      badges={[updates.statuses[item.id]?.state === 'available' && '업데이트 있음', lacks(item, inside), codexBadge(item), item.sameAs && '중복'].filter((one) => typeof one === 'string')}
                       select={setSelected}
                       toggle={switchItem}
                       picker={pickerOf(item)}
@@ -237,6 +251,9 @@ export function InstalledScreen(props: Props) {
           <Detail
             key={current.id}
             item={current}
+            pair={pairs.get(current.id)}
+            pairBusy={busy.has(pairs.get(current.id)?.id ?? '')}
+            toggle={switchItem}
             items={items}
             status={updates.statuses[current.id]}
             summary={summaries?.items[current.id]}
@@ -287,34 +304,45 @@ function Row({ item, selected, busy, summary, badges, select, toggle, picker, ch
           {item.partOf ? '' : `${stateName(item.enabled)} (잠김)`}
         </span>
       ) : (
-        <button
-          className="switch"
-          role="switch"
-          aria-checked={item.enabled}
-          aria-label={item.name}
-          aria-busy={busy}
-          onClick={() => toggle(item.id, !item.enabled)}
-        >
-          {busy ? '적용 중' : stateName(item.enabled)}
-        </button>
+        <Switch item={item} busy={busy} toggle={toggle} />
       )}
     </div>
   )
 }
 
-interface DetailProps extends Pick<Props, 'remove' | 'attempt' | 'refreshAll' | 'setSummaries' | 'setNeeds' | 'clis' | 'changingCli' | 'askInstall' | 'project'> {
+function Switch({ item, busy, toggle }: Pick<RowProps, 'item' | 'busy' | 'toggle'>) {
+  return (
+    <button
+      className="switch"
+      role="switch"
+      aria-checked={item.enabled}
+      aria-label={fullName(item)}
+      aria-busy={busy}
+      onClick={() => toggle(item.id, !item.enabled)}
+    >
+      {busy ? '적용 중' : stateName(item.enabled)}
+    </button>
+  )
+}
+
+interface DetailProps extends Pick<Props, 'toggle' | 'remove' | 'attempt' | 'refreshAll' | 'setSummaries' | 'setNeeds' | 'clis' | 'changingCli' | 'askInstall' | 'project'> {
   needs?: Need[]
   summary?: Summary
   status?: UpdateStatus
   item: Item
+  /** Codex에도 있는 같은 것 */
+  pair?: Item
+  pairBusy: boolean
   items: Item[]
 }
 
-function Detail({ item, items, status, summary, setSummaries, needs, setNeeds, clis, changingCli, askInstall, project, remove, refreshAll, attempt }: DetailProps) {
-  const [asking, setAsking] = useState(false)
+function Detail({ item, pair, pairBusy, toggle, items, status, summary, setSummaries, needs, setNeeds, clis, changingCli, askInstall, project, remove, refreshAll, attempt }: DetailProps) {
+  const [asking, setAsking] = useState<Item | null>(null)
   const [withData, setWithData] = useState(false)
   const [removing, setRemoving] = useState(false)
+  const codex = isCodex(item.id)
   const inside = items.filter((other) => other.partOf === item.id)
+  const lost = asking ? items.filter((other) => other.partOf === asking.id) : []
   const duplicates = duplicatesOf(item, items)
   const link = item.kind !== 'mcp' && item.source?.startsWith('https://')
   return (
@@ -322,7 +350,7 @@ function Detail({ item, items, status, summary, setSummaries, needs, setNeeds, c
       <div>
         <h2>{item.name}</h2>
         <p className="dim kind" data-kind={item.kind}>
-          {KIND_NAMES[item.kind]}, {project && `${project.name}에서 `}
+          {codex && 'Codex '}{KIND_NAMES[item.kind]}, {project && `${project.name}에서 `}
           {stateName(item.enabled)}
         </p>
       </div>
@@ -335,6 +363,26 @@ function Detail({ item, items, status, summary, setSummaries, needs, setNeeds, c
         </p>
       )}
       <dl>
+        {pair && (
+          <>
+            <dt>Codex</dt>
+            <dd>
+              {pair.lock ? (
+                `${stateName(pair.enabled)} (잠김). ${pair.lock.reason} 바꿀 수 있는 곳: ${pair.lock.where}`
+              ) : (
+                <span className="buttons" data-kind={pair.kind}>
+                  <Switch item={pair} busy={pairBusy} toggle={toggle} />
+                  {(pair.folder || pair.kind === 'mcp') && (
+                    <button className="link" disabled={removing} onClick={() => setAsking(pair)}>
+                      Codex에서 삭제
+                    </button>
+                  )}
+                </span>
+              )}
+              {pair.note && <span className="dim block">{pair.note}</span>}
+            </dd>
+          </>
+        )}
         {!item.partOf && item.kind !== 'mcp' && (
           <>
             <dt>
@@ -405,41 +453,41 @@ function Detail({ item, items, status, summary, setSummaries, needs, setNeeds, c
             </button>
           )}
           {!item.lock && !project && (
-            <button className="act danger" disabled={removing} onClick={() => setAsking(true)}>
+            <button className="act danger" disabled={removing} onClick={() => setAsking(item)}>
               {removing ? '삭제하는 중' : '삭제'}
             </button>
           )}
         </div>
       )}
-      {!item.lock && !project && item.kind !== 'mcp' && <UpdateSection item={item} status={status} refreshAll={refreshAll} attempt={attempt} />}
+      {!item.lock && !project && !codex && item.kind !== 'mcp' && <UpdateSection item={item} status={status} refreshAll={refreshAll} attempt={attempt} />}
       {asking && (
         <Confirm
-          title={`${item.name} ${KIND_OBJECTS[item.kind]} 삭제할까요?`}
+          title={`${fullName(asking)} ${KIND_OBJECTS[asking.kind]} 삭제할까요?`}
           action="삭제"
           danger
-          close={() => setAsking(false)}
+          close={() => setAsking(null)}
           confirm={() => {
             setRemoving(true)
-            void remove(item, withData).then(() => setRemoving(false))
+            void remove(asking, withData).then(() => setRemoving(false))
           }}
         >
-          {item.kind === 'skill' ? (
+          {asking.kind === 'skill' ? (
             <p>스킬 폴더를 휴지통으로 옮깁니다. 기록 화면의 휴지통에서 복구할 수 있습니다.</p>
-          ) : item.kind === 'mcp' ? (
+          ) : asking.kind === 'mcp' ? (
             <p>
-              설정을 암호화해 휴지통에 보관하고 Claude Code에서 제거합니다. 기록 화면의 휴지통에서 복구할 수 있습니다.
-              {item.mayNeedLogin && ' 복구한 뒤 로그인을 새로 해야 할 수 있습니다.'}
+              설정을 암호화해 휴지통에 보관하고 {isCodex(asking.id) ? 'Codex' : 'Claude Code'}에서 제거합니다. 기록 화면의 휴지통에서 복구할 수 있습니다.
+              {asking.mayNeedLogin && ' 복구한 뒤 로그인을 새로 해야 할 수 있습니다.'}
             </p>
           ) : (
             <>
               <p>
-                {inside.length > 0 && `안에 든 ${inside.length}개도 함께 사라집니다: ${inside.map((other) => other.name).join(', ')}. `}
+                {lost.length > 0 && `안에 든 ${lost.length}개도 함께 사라집니다: ${lost.map((other) => other.name).join(', ')}. `}
                 휴지통에 남지 않으며, 다시 쓰려면 새로 설치해야 합니다.
               </p>
-              <label className="check">
+              {!isCodex(asking.id) && <label className="check">
                 <input type="checkbox" checked={withData} onChange={(event) => setWithData(event.target.checked)} />
                 플러그인이 저장한 데이터도 삭제 (되돌릴 수 없음)
-              </label>
+              </label>}
             </>
           )}
         </Confirm>

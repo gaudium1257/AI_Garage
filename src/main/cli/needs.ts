@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Need } from '../../shared/clis'
-import type { Item } from '../../shared/items'
+import { isCodex, type Item } from '../../shared/items'
 import { mentionedTools } from '../install/scan'
 import { atomicWrite } from '../safety/atomic-write'
 import { isObject, readConfig, type JsonObject } from '../safety/config-file'
@@ -30,7 +30,8 @@ export class Needs {
 
   async of(items: Item[]): Promise<Record<string, Need[]>> {
     const edits = await this.read()
-    const known = mcpFinder(items)
+    // 다른 도구에 등록된 MCP는 쓸 수 없다.
+    const finders = { claude: mcpFinder(items.filter((item) => !isCodex(item.id))), codex: mcpFinder(items.filter((item) => isCodex(item.id))) }
     const present = new Map<string, Promise<boolean>>()
     const has = (command: string) => {
       const found = present.get(command) ?? this.programs.find(command).then(Boolean)
@@ -42,6 +43,7 @@ export class Needs {
       skills.map(async (item): Promise<[string, Need[]]> => {
         const text = await readFile(join(item.folder!, 'SKILL.md'), 'utf8').catch(() => '')
         const guess = mentionedTools(text)
+        const known = isCodex(item.id) ? finders.codex : finders.claude
         const { add, drop } = edits[item.id] ?? { add: [], drop: [] }
         const clis = [...new Set([...guess.cli, ...add])].filter((name) => !drop.includes(name))
         return [item.id, [
