@@ -47,7 +47,7 @@ export function InstalledScreen(props: Props) {
   const { filter, inventory, loading, busy, toggle, remove, updates, refresh, refreshAll, attempt } = props
   const { summaries, setSummaries, setSummaryMode, projects, project, chooseScope, choose } = props
   const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState<string | null>(null)
+  const [picked, setSelected] = useState<string | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const search = useRef<HTMLInputElement>(null)
 
@@ -93,6 +93,8 @@ export function InstalledScreen(props: Props) {
   /** 없을 때만 있다. 없으면 이 앱으로 할 수 있는 일이 거의 없어 먼저 안내한다. */
   const noClaude = props.clis.find((cli) => cli.command === 'claude' && !cli.installed)
   /** 다른 종류로 옮겨 목록에 없으면 상세도 비운다. 돌아오면 다시 보인다. */
+  /** 고른 Codex의 줄이 Claude Code의 줄과 합쳐져도 상세를 닫지 않는다. */
+  const selected = [...pairs].find(([, pair]) => pair.id === picked)?.[0] ?? picked
   const current = groups.flatMap((group) => group.rows.flatMap((row) => [row.item, ...row.inside])).find((item) => item.id === selected)
 
   const switchOpen = (id: string) =>

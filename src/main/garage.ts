@@ -240,16 +240,24 @@ export class Garage {
       const conflict = toClaude ? undefined : codexConflict(name, await codex.list())
       if (conflict) throw new Error(conflict)
       // 링크로 연결된 스킬이면 링크가 아니라 내용을 복사한다.
-      await (toClaude ? this.tool : codex).installSkill(await realpath(folder), name)
-      const [from, to] = toClaude ? [this.codexRecords, this.records] : [this.records, this.codexRecords]
-      await to.set(name, (await from.all())[key])
+      const from = await realpath(folder)
+      await (toClaude ? this.tool.installSkill(from, name) : this.addToCodex(from, name))
+      const [mine, other] = toClaude ? [this.codexRecords, this.records] : [this.records, this.codexRecords]
+      await other.set(name, (await mine.all())[key])
       await this.history.add({ itemId: `${toClaude ? '' : 'codex:'}skill:${name}`, kind: 'skill', name, action: 'install' })
     })
   }
 
+  /** 예전에 끈 채로 삭제한 스킬이면 그 설정이 남아 있으므로, 새로 넣을 때는 켠다. */
+  private async addToCodex(folder: string, name: string): Promise<void> {
+    const codex = this.needCodex()
+    await codex.installSkill(folder, name)
+    await codex.setEnabled(`codex:skill:${name}`, true)
+  }
+
   private async installToCodex(token: string, key: string): Promise<void> {
     const { name, folder, record } = (await this.installer.skill(token, key))!
-    await this.needCodex().installSkill(folder, name)
+    await this.addToCodex(folder, name)
     await this.codexRecords.set(name, record)
     await this.codexUpdater?.setStatus(`codex:skill:${name}`, undefined)
     await this.history.add({ itemId: `codex:skill:${name}`, kind: 'skill', name, action: 'install' })

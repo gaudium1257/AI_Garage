@@ -173,9 +173,11 @@ it('한쪽에만 있는 스킬을 다른 쪽에 복사한다', async () => {
   await garage.copySkill('codex:skill::codex/old')
   expect(await exists('claude/skills/old/SKILL.md')).toBe(true)
   await expect(garage.copySkill('skill:both')).rejects.toThrow('이미')
+  await garage.setEnabled('codex:skill:both', false)
   await garage.remove('codex:skill:both', false)
   await garage.copySkill('skill:both')
   expect(await exists('agents/skills/both/SKILL.md')).toBe(true)
+  expect((await garage.list()).items.find((item) => item.id === 'codex:skill:both')?.enabled).toBe(true)
 })
 
 it('MCP를 Codex의 모양으로 바꿔 추가하고, 옮길 수 없으면 아무 데도 추가하지 않는다', async () => {
