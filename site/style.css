@@ -49,6 +49,13 @@ a {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
+strong {
+  font-weight: 650;
+}
+/* 흐린 글 안에서는 색도 진하게 해야 굵은 것이 보인다. */
+.dim strong {
+  color: var(--ink);
+}
 .dim {
   color: var(--dim);
   font-size: 15px;
@@ -280,6 +287,14 @@ q {
   font-weight: 600;
   text-decoration: none;
 }
+header nav {
+  align-items: center;
+}
+header .give {
+  margin: 0;
+  padding: 3px 16px;
+  font-size: 16px;
+}
 .give:hover {
   background: var(--groove);
 }
@@ -329,6 +344,13 @@ footer p {
   }
   h2 {
     font-size: 24px;
+  }
+  header {
+    justify-content: space-between;
+  }
+  /* 설치 방법은 아래에 바로 나오고, GitHub 링크는 맨 아래에도 있다. */
+  header nav a:not(.give) {
+    display: none;
   }
   .also dl {
     display: block;
