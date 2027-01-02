@@ -46,4 +46,5 @@
 - `winget`의 출력은 Windows 언어마다 다르고 JSON이 없다. 제목을 읽지 말고 패키지 이름과 버전의 모양으로 찾는다. `list --source winget`은 약 5초 걸린다.
 - `npm ls -g --json`은 관계없는 문제로도 1로 끝난다. 읽을 수 있으면 쓴다.
 - Python이 없어도 Windows가 스토어를 여는 가짜 `python.exe`를 넣어 둔다. `findOnPath`가 건너뛴다.
+- npm이 설치 스크립트를 막으면 `claude.exe` 자리에 글자로 된 안내문만 남고 모든 명령이 실패한다. 파일이 있는지만 보지 말고 `MZ`로 시작하는지 본다.
 - `npm outdated -g`는 nvm처럼 설치 폴더가 링크면 새 버전이 있어도 빈 답을 준다. 최신 버전은 npm 저장소에 직접 묻는다.

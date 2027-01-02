@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { delimiter, join } from 'node:path'
+import { findWorkingClaude } from '../claude/cli'
 import { claudeFolders, findOnPath } from '../on-path'
 import { isObject } from '../safety/config-file'
 import { runProgram, type CliResult } from '../run-program'
@@ -24,7 +25,9 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 const offline: Fetch = () => Promise.reject(new Error('연결 없음'))
 
 export const realPrograms = (cwd: string, fetch = offline): Programs => ({
-  find: (command) => findOnPath(command, undefined, Object.hasOwn(EXTRA_FOLDERS, command) ? EXTRA_FOLDERS[command]!() : []),
+  find: async (command) =>
+    (command === 'claude' ? await findWorkingClaude() : undefined) ??
+    findOnPath(command, undefined, Object.hasOwn(EXTRA_FOLDERS, command) ? EXTRA_FOLDERS[command]!() : []),
   run: (path, args, minutes = 1) => runProgram(path, args, { cwd, minutes, who: '프로그램이' }),
   // `npm outdated -g`는 nvm처럼 설치 폴더가 링크면 새 버전이 없다고 답한다.
   latest: async (npmPackage) => {

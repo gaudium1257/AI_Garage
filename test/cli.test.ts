@@ -25,9 +25,26 @@ it.each([
   const root = await setup({
     'first/claude.cmd': cmd,
     'second/claude.cmd': cmd,
-    [`second/node_modules/claude-code/${program}`]: ''
+    [`second/node_modules/claude-code/${program}`]: 'MZ'
   })
   expect(await findClaude()).toBe(join(root, 'second', 'claude.cmd'))
+})
+
+it('실행 파일 자리에 안내문만 있는 것은 건너뛰고 다음 것을 쓴다', async () => {
+  const notice = 'echo "Error: claude native binary not installed."'
+  const root = await setup({
+    'first/claude.cmd': NATIVE,
+    'first/node_modules/claude-code/bin/claude.exe': notice,
+    'second/claude.cmd': NATIVE,
+    'second/node_modules/claude-code/bin/claude.exe': 'MZ'
+  })
+  const path = join(root, 'second', 'claude.cmd')
+  expect(await findClaude()).toBe(path)
+  expect(await realPrograms(root).find('claude')).toBe(path)
+
+  const only = await setup({ 'first/claude.exe': notice })
+  await expect(findClaude()).rejects.toThrow(`다시 설치하세요: ${join(only, 'first', 'claude.exe')}`)
+  expect(await realPrograms(only).find('claude')).toBe(join(only, 'first', 'claude.exe'))
 })
 
 it('쓸 수 있는 것이 없으면 이유를 구분해서 알린다', async () => {
@@ -38,7 +55,7 @@ it('쓸 수 있는 것이 없으면 이유를 구분해서 알린다', async () 
 })
 
 it('공식 설치 프로그램이 넣은 것은 PATH에 없어도 CLI 목록과 실행에서 똑같이 찾는다', async () => {
-  const root = await setup({ 'home/.local/bin/claude.exe': '' })
+  const root = await setup({ 'home/.local/bin/claude.exe': 'MZ' })
   const path = join(root, 'home', '.local', 'bin', 'claude.exe')
   expect(await findClaude()).toBe(path)
   expect(await realPrograms(root).find('claude')).toBe(path)
