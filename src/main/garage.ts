@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { BackupEntry, HistoryEntry } from '../shared/history'
 import type { Found, McpHit, McpPreview, McpRequest, PluginHit, SkillHit } from '../shared/explore'
 import type { CodexFit, InstallPreview, InstallResult, Inspection, Risk, Tool } from '../shared/install'
-import type { CliAction, CliReport, Package } from '../shared/clis'
+import type { CliAction, CliReport, Package, Running } from '../shared/clis'
 import { isCodex, pairsOf, type Inventory, type Item } from '../shared/items'
 import type { Preset, PresetPreview } from '../shared/presets'
 import type { Choice, Project, ProjectState } from '../shared/projects'
@@ -456,6 +456,14 @@ export class Garage {
     const note = await this.clis.change(command, action, shown)
     await this.inOrder(() => this.history.add({ itemId: `cli:${command}`, kind: 'cli', name: command, action }))
     return note
+  }
+
+  cliBlockers(command: string): Promise<Running[]> {
+    return this.clis.blockers(command)
+  }
+
+  closeCliBlockers(command: string, shown: string[]): Promise<Running[]> {
+    return this.clis.closeBlockers(command, shown)
   }
 
   addCli(command: string, target: Package): Promise<void> {

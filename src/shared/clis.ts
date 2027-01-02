@@ -7,6 +7,17 @@ export interface Package {
 
 export type CliAction = 'install' | 'remove' | 'update'
 
+/** 업데이트를 막고 있는 프로그램 */
+export interface Running {
+  id: number
+  name: string
+  /** 시작한 때. 번호가 다시 쓰여도 구분한다. */
+  started: string
+  /** 그것을 실행한 프로그램. 모르면 비어 있다. */
+  from?: string
+}
+export const runningKey = ({ id, started }: Running): string => `${id}:${started}`
+
 /** 실행할 명령의 인자. 확인 화면에 보여 주는 것과 실제로 실행하는 것이 같도록 한곳에서 만든다. */
 export function argumentsOf(action: CliAction, { manager, id }: Package): string[] {
   if (manager === 'npm') return action === 'remove' ? ['uninstall', '--global', id] : ['install', '--global', action === 'update' ? `${id}@latest` : id]

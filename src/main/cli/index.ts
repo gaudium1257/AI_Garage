@@ -1,4 +1,4 @@
-import type { Cli, CliAction, CliReport, Need, Package } from '../../shared/clis'
+import { runningKey, type Cli, type CliAction, type CliReport, type Need, type Package, type Running } from '../../shared/clis'
 import type { Item } from '../../shared/items'
 import { KNOWN, knownCli, mainName } from './catalog'
 import { change, checkPackage, installedPackages, isNewer, type InstalledPackage } from './managers'
@@ -120,6 +120,11 @@ export class Clis {
       const work = () => change(this.programs, action, target)
       try {
         await (target.manager === 'npm' || command === 'node' ? this.inNpmLine(work) : work())
+      } catch (error) {
+        const blockers = action === 'update' ? await this.blockers(command).catch(() => []) : []
+        if (blockers.length === 0) throw error
+        const names = [...new Set(blockers.map((one) => one.name))].join(', ')
+        throw new Error(`업데이트하는 사이에 ${command}을 쓰는 프로그램(${names})이 켜져 업데이트하지 못했을 수 있습니다. 클로드의 작업이 끝난 뒤에 다시 누르세요. ${(error as Error).message}`)
       } finally {
         this.listed = this.listing = undefined
       }
@@ -131,6 +136,28 @@ export class Clis {
     } finally {
       this.changing.delete(key)
     }
+  }
+
+  /** git은 쓰고 있는 프로그램이 하나라도 있으면 설치 파일이 업데이트를 취소한다. */
+  async blockers(command: string): Promise<Running[]> {
+    const path = command === 'git' ? await this.programs.find(command) : undefined
+    return path ? this.programs.usingGit(path) : []
+  }
+
+  /** 사용자가 확인한 것만 닫는다. 확인하지 않은 것이 있으면 아무것도 닫지 않고 지금의 목록을 돌려준다. */
+  async closeBlockers(command: string, shown: string[]): Promise<Running[]> {
+    const known = new Set(shown)
+    const now = await this.blockers(command).catch((error: unknown) => {
+      // 확인 창에서도 읽지 못했으면 직접 닫았다고 보고 진행한다. 쓰고 있으면 설치 파일이 막는다.
+      if (shown.length === 0) return []
+      throw error
+    })
+    if (now.length === 0 || now.some((one) => !known.has(runningKey(one)))) return now
+    await this.programs.close(now)
+    const left = await this.blockers(command)
+    const stuck = left.filter((one) => known.has(runningKey(one)))
+    if (stuck.length > 0) throw new Error(`${[...new Set(stuck.map((one) => one.name))].join(', ')}을(를) 닫지 못했습니다. 직접 닫은 뒤에 다시 누르세요.`)
+    return left
   }
 
   private inNpmLine(work: () => Promise<void>): Promise<void> {

@@ -61,6 +61,11 @@ export function registerIpc(garage: Garage, backupFolder: string, self: SelfUpda
       if (action !== 'install' && action !== 'remove' && action !== 'update') throw new Error('잘못된 요청입니다.')
       return garage.changeCli(text(command), action, packageOf(shown))
     },
+    cliBlockers: (command) => garage.cliBlockers(text(command)),
+    closeCliBlockers: async (command, shown) => {
+      if (!Array.isArray(shown)) throw new Error('잘못된 요청입니다.')
+      return garage.closeCliBlockers(text(command), shown.map(text))
+    },
     addCli: async (command, target) => {
       return garage.addCli(text(command), packageOf(target))
     },

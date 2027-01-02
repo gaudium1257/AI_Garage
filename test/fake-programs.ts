@@ -1,3 +1,4 @@
+import { runningKey, type Running } from '../src/shared/clis'
 import type { Programs } from '../src/main/cli/programs'
 
 export interface FakePc {
@@ -12,13 +13,20 @@ export interface FakePc {
 /** 가짜 PC. 실제 프로그램을 찾거나 실행하지 않는다. */
 export function fakePrograms(start: Partial<FakePc> = {}) {
   const pc: FakePc = { commands: { winget: '1', npm: '11.0.0' }, winget: {}, npm: {}, store: {}, ...start }
-  const control = { fail: false, appears: true }
+  const control = { fail: false, appears: true, stuck: false }
+  /** git을 쓰고 있는 프로그램 */
+  const running: Running[] = []
   const calls: string[] = []
   const programs: Programs = {
     latest: async (id) => {
       calls.push(`latest ${id}`)
       if (control.fail) throw new Error('연결 없음')
       return pc.store[id]?.version
+    },
+    usingGit: async () => [...running],
+    close: async (ones) => {
+      calls.push(`닫기 ${ones.map(runningKey).join()}`)
+      if (!control.stuck) running.splice(0, running.length, ...running.filter((one) => !ones.some((other) => other.id === one.id)))
     },
     refresh: async () => void calls.push('PATH 새로 읽기'),
     find: async (command) => (Object.hasOwn(pc.commands, command) ? `C:\\fake\\${command}.exe` : undefined),
@@ -49,5 +57,5 @@ export function fakePrograms(start: Partial<FakePc> = {}) {
       return reply(`${command} version ${pc.commands[command]}\n`)
     }
   }
-  return { programs, pc, calls, control }
+  return { programs, pc, calls, control, running }
 }

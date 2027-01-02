@@ -1,4 +1,4 @@
-import type { CliAction } from '../../shared/clis'
+import type { CliAction, Running } from '../../shared/clis'
 import { isCodex, type Item, type ItemKind, type Lock } from '../../shared/items'
 import type { Tool } from '../../shared/install'
 import type { Choice, ProjectState } from '../../shared/projects'
@@ -9,6 +9,16 @@ export type Filter = 'all' | ItemKind
 export const KIND_NAMES: Record<ItemKind, string> = { skill: '스킬', plugin: '플러그인', mcp: 'MCP' }
 
 export const CLI_ACTIONS: Record<CliAction, string> = { install: '설치', remove: '삭제', update: '업데이트' }
+
+/** 같은 것은 모아 개수로 보여 준다. */
+export function runningNames(running: Running[]): string[] {
+  const counts = new Map<string, number>()
+  for (const { name, from } of running) {
+    const text = `${name}${name === 'mintty' ? ' (Git Bash 창)' : ''}${from && from !== 'explorer' ? ` (${from}에서 실행)` : ''}`
+    counts.set(text, (counts.get(text) ?? 0) + 1)
+  }
+  return [...counts].map(([text, count]) => `${text} ${count}개`)
+}
 
 /** 하는 동안 버튼에 보이는 글 */
 export const CLI_DOING: Record<CliAction, string> = { install: '설치하는 중', remove: '삭제하는 중', update: '업데이트하는 중' }
