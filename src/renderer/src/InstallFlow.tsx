@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { InstallPreview, Inspection, Tool } from '../../shared/install'
-import type { Attempt } from './App'
-import { Confirm } from './Confirm'
+import type { Approve, Attempt, InBackground, Working } from './App'
 import { Description } from './Description'
 import { CONTENTS_NOTE, CONTENTS_TITLE, Risks } from './Risks'
 import { CodexReasons, ToolChoice } from './ToolChoice'
@@ -10,43 +9,45 @@ import { KIND_NAMES, appliedTo, formatSize, formatTime } from './view'
 interface Props {
   found: Inspection
   attempt: Attempt
+  working: Working
+  inBackground: InBackground
+  approve: Approve
   refreshItems(): Promise<void>
   close(): void
 }
 
 /** 받아 둔 내용을 보여 주고, 확인을 받아 설치한다. */
-export function InstallFlow({ found, attempt, refreshItems, close }: Props) {
+export function InstallFlow({ found, attempt, working, inBackground, approve, refreshItems, close }: Props) {
   const [preview, setPreview] = useState<InstallPreview | null>(null)
-  const [command, setCommand] = useState<{ command: string; approval: string } | null>(null)
   const [tools, setTools] = useState<Tool[]>(['claude'])
-  const [busy, setBusy] = useState<'preview' | 'install' | null>(null)
+  const [looking, setLooking] = useState(false)
+  const workOf = (key: string) => `install:${found.repo?.url ?? ''} ${key}`
 
-  async function during(what: 'preview' | 'install', work: Parameters<Attempt>[0]) {
-    setBusy(what)
-    await attempt(work)
-    setBusy(null)
-  }
-
-  const look = (key: string) =>
-    during('preview', async () => {
+  async function look(key: string) {
+    setLooking(true)
+    await attempt(async () => {
       setTools(['claude'])
       setPreview(await window.garage.previewInstall(found.token, key))
     })
+    setLooking(false)
+  }
 
   useEffect(() => {
     if (found.pick) void look(found.pick)
   }, [])
 
-  const install = (approval?: string) =>
-    during('install', async () => {
-      if (!preview) return
-      const { choice } = preview
-      const result = await window.garage.install(found.token, choice.key, approval, tools)
+  /** 끝나기를 기다리지 않고 검색이나 목록으로 돌아가 다른 것을 설치할 수 있다. */
+  const install = ({ choice }: InstallPreview) =>
+    inBackground(choice.name, [workOf(choice.key)], '설치하는 중', async () => {
+      let result = await window.garage.install(found.token, choice.key, undefined, tools)
       if (result.status === 'needs-approval') {
-        setCommand(result)
-        return
+        const about = `${choice.name} 플러그인은 설치할 때 아래 명령을 이 PC에서 실행합니다.`
+        if (!(await approve({ action: '실행하고 설치', about, command: result.command }))) return
+        result = await window.garage.install(found.token, choice.key, result.approval, tools)
+        if (result.status === 'needs-approval') throw new Error('실행할 명령이 그사이 바뀌어 설치하지 않았습니다. 다시 살펴보세요.')
       }
-      setPreview(null)
+      // 그사이 다른 것을 보고 있으면 그대로 둔다.
+      setPreview((now) => (now?.choice.key === choice.key ? null : now))
       if (found.choices.length === 1) close()
       await refreshItems()
       return { text: `${result.name} ${KIND_NAMES[choice.kind]}을 설치했습니다. ${appliedTo(tools, choice.kind)}` }
@@ -54,7 +55,7 @@ export function InstallFlow({ found, attempt, refreshItems, close }: Props) {
 
   return (
     <>
-      <button className="act back" disabled={busy !== null} onClick={close}>
+      <button className="act back" onClick={close}>
         검색으로 돌아가기
       </button>
       {found.note && <p className="problem">{found.note}</p>}
@@ -81,11 +82,11 @@ export function InstallFlow({ found, attempt, refreshItems, close }: Props) {
           attempt={attempt}
           tools={tools}
           setTools={setTools}
-          installing={busy === 'install'}
-          install={() => void install()}
+          installing={working.has(workOf(preview.choice.key))}
+          install={() => void install(preview)}
           back={found.choices.length > 1 ? () => setPreview(null) : undefined}
         />
-      ) : busy === 'preview' ? (
+      ) : looking ? (
         <p className="dim" role="status">내용을 확인하고 있습니다.</p>
       ) : (
         <ul className="records">
@@ -95,25 +96,12 @@ export function InstallFlow({ found, attempt, refreshItems, close }: Props) {
                 <b>{choice.name}</b> <span className="dim">{KIND_NAMES[choice.kind]}</span>
                 <Description item={choice} attempt={attempt} short />
               </span>
-              <button className="act" disabled={busy !== null} onClick={() => void look(choice.key)}>
-                {choice.name} 살펴보기
+              <button className="act" disabled={working.has(workOf(choice.key))} onClick={() => void look(choice.key)}>
+                {working.get(workOf(choice.key)) ?? `${choice.name} 살펴보기`}
               </button>
             </li>
           ))}
         </ul>
-      )}
-
-      {command && (
-        <Confirm
-          title="이 명령을 실행해도 될까요?"
-          action="실행하고 설치"
-          danger
-          close={() => setCommand(null)}
-          confirm={() => void install(command.approval)}
-        >
-          <p>이 플러그인은 설치할 때 아래 명령을 이 PC에서 실행합니다. 무엇을 하는 명령인지 모르면 취소하세요.</p>
-          <pre>{command.command}</pre>
-        </Confirm>
       )}
     </>
   )
@@ -175,11 +163,12 @@ function Preview({ preview, attempt, tools, setTools, installing, install, back 
           {installing ? '설치하는 중' : '설치'}
         </button>
         {back && (
-          <button className="act" disabled={installing} onClick={back}>
+          <button className="act" onClick={back}>
             목록으로
           </button>
         )}
       </div>
+      {installing && <p className="dim" role="status">기다리지 않아도 됩니다. {back ? '목록이나 검색' : '검색'}으로 돌아가 다른 것을 이어서 설치할 수 있습니다.</p>}
     </section>
   )
 }

@@ -5,11 +5,12 @@ interface Props {
   children: ReactNode
   action: string
   danger?: boolean
+  disabled?: boolean
   confirm(): void
   close(): void
 }
 
-export function Confirm({ title, children, action, danger, confirm, close }: Props) {
+export function Confirm({ title, children, action, danger, disabled, confirm, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -26,6 +27,7 @@ export function Confirm({ title, children, action, danger, confirm, close }: Pro
         </button>
         <button
           className={danger ? 'act danger' : 'act main'}
+          disabled={disabled}
           onClick={() => {
             close()
             confirm()

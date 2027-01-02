@@ -5,13 +5,14 @@ import type { Choice, Project, ProjectState } from '../../shared/projects'
 import type { CodexFit } from '../../shared/install'
 import { NATURES, type Summary, type SummaryReport } from '../../shared/summary'
 import type { UpdateReport, UpdateStatus } from '../../shared/updates'
-import type { Attempt } from './App'
+import type { Attempt, Working } from './App'
 import { Confirm } from './Confirm'
 import { ContentsSection } from './ContentsSection'
 import { NeedsSection } from './NeedsSection'
 import { CodexReasons } from './ToolChoice'
+import { UpdateAll } from './UpdateAll'
 import { UpdateSection } from './UpdateSection'
-import { CHOICES, KIND_NAMES, KIND_OBJECTS, duplicatesOf, fullName, groupItems, habitConflict, itemsInProject, stateName, type Filter } from './view'
+import { CHOICES, KIND_NAMES, KIND_OBJECTS, canUpdate, duplicatesOf, fullName, groupItems, habitConflict, itemsInProject, stateName, type Filter } from './view'
 
 interface Props {
   filter: Filter
@@ -31,7 +32,8 @@ interface Props {
   clis: Cli[]
   /** Claude Code가 있는지 아직 모른다. */
   checkingClaude: boolean
-  changingCli: string | null
+  working: Working
+  updateItems(items: Item[]): Promise<boolean>
   askInstall(cli: Cli): void
   projects: Project[]
   project: ProjectState | null
@@ -98,6 +100,9 @@ export function InstalledScreen(props: Props) {
   const selected = [...pairs].find(([, pair]) => pair.id === picked)?.[0] ?? picked
   const current = groups.flatMap((group) => group.rows.flatMap((row) => [row.item, ...row.inside])).find((item) => item.id === selected)
 
+  /** 고른 종류에서 한 번에 업데이트할 수 있는 것 */
+  const updatable = project || query ? [] : items.filter((item) => (filter === 'all' || item.kind === filter) && canUpdate(item) && updates.statuses[item.id]?.state === 'available')
+
   const switchOpen = (id: string) =>
     setOpened((now) => (now.has(id) ? new Set([...now].filter((other) => other !== id)) : new Set(now).add(id)))
 
@@ -151,8 +156,8 @@ export function InstalledScreen(props: Props) {
               </p>
               <p>설치한 뒤에는 터미널에서 claude를 한 번 실행해 로그인하세요.</p>
               <div className="buttons">
-                <button className="act main" disabled={props.changingCli !== null} onClick={() => props.askInstall(noClaude)}>
-                  {props.changingCli === 'claude' ? '설치하는 중' : 'Claude Code 설치'}
+                <button className="act main" disabled={props.working.has('cli:claude')} onClick={() => props.askInstall(noClaude)}>
+                  {props.working.get('cli:claude') ?? 'Claude Code 설치'}
                 </button>
                 <button className="act" onClick={refresh} disabled={loading}>
                   이미 설치했으면 다시 확인
@@ -190,6 +195,7 @@ export function InstalledScreen(props: Props) {
               요약하는 중입니다. 남은 것 {summaries.waiting}개.
             </p>
           )}
+          {updatable.length > 1 && <UpdateAll items={updatable} working={props.working} updateItems={props.updateItems} />}
           {conflict.length > 0 && (
             <p className="problem">
               습관 교정이 {conflict.length}개 켜져 있어 서로 충돌할 수 있습니다: {conflict.join(', ')}
@@ -279,7 +285,8 @@ export function InstalledScreen(props: Props) {
             needs={props.needs && (props.needs[current.id] ?? [])}
             setNeeds={props.setNeeds}
             clis={props.clis}
-            changingCli={props.changingCli}
+            working={props.working}
+            updateItems={props.updateItems}
             askInstall={props.askInstall}
             project={project}
             remove={remove}
@@ -343,7 +350,7 @@ function Switch({ item, busy, toggle }: Pick<RowProps, 'item' | 'busy' | 'toggle
   )
 }
 
-interface DetailProps extends Pick<Props, 'toggle' | 'copy' | 'remove' | 'attempt' | 'refreshAll' | 'setSummaries' | 'setNeeds' | 'clis' | 'changingCli' | 'askInstall' | 'project'> {
+interface DetailProps extends Pick<Props, 'toggle' | 'copy' | 'remove' | 'attempt' | 'refreshAll' | 'setSummaries' | 'setNeeds' | 'clis' | 'working' | 'updateItems' | 'askInstall' | 'project'> {
   needs?: Need[]
   summary?: Summary
   status?: UpdateStatus
@@ -356,7 +363,7 @@ interface DetailProps extends Pick<Props, 'toggle' | 'copy' | 'remove' | 'attemp
   items: Item[]
 }
 
-function Detail({ item, pair, pairBusy, pairStatus, hasCodex, toggle, copy, items, status, summary, setSummaries, needs, setNeeds, clis, changingCli, askInstall, project, remove, refreshAll, attempt }: DetailProps) {
+function Detail({ item, pair, pairBusy, pairStatus, hasCodex, toggle, copy, items, status, summary, setSummaries, needs, setNeeds, clis, working, updateItems, askInstall, project, remove, refreshAll, attempt }: DetailProps) {
   const [asking, setAsking] = useState<Item | null>(null)
   const [withData, setWithData] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -497,7 +504,7 @@ function Detail({ item, pair, pairBusy, pairStatus, hasCodex, toggle, copy, item
           </>
         )}
       </dl>
-      {item.kind === 'skill' && needs && <NeedsSection item={item} needs={needs} setNeeds={setNeeds} clis={clis} changing={changingCli} askInstall={askInstall} attempt={attempt} />}
+      {item.kind === 'skill' && needs && <NeedsSection item={item} needs={needs} setNeeds={setNeeds} clis={clis} working={working} askInstall={askInstall} attempt={attempt} />}
       {item.folder && item.kind !== 'mcp' && <ContentsSection itemId={item.id} />}
       {(item.folder || (item.kind === 'mcp' && !item.lock && !project)) && (
         <div className="buttons">
@@ -513,11 +520,11 @@ function Detail({ item, pair, pairBusy, pairStatus, hasCodex, toggle, copy, item
           )}
         </div>
       )}
-      {!item.lock && !project && (codex ? item.kind === 'skill' && item.folder : item.kind !== 'mcp') && <UpdateSection item={item} status={status} refreshAll={refreshAll} attempt={attempt} />}
+      {!item.lock && !project && (codex ? item.kind === 'skill' && item.folder : item.kind !== 'mcp') && <UpdateSection item={item} status={status} refreshAll={refreshAll} working={working} updateItems={updateItems} attempt={attempt} />}
       {pair?.source && pairStatus?.state === 'available' && !project && pair.kind === 'skill' && (
         <>
           <h3>Codex에 설치한 것</h3>
-          <UpdateSection item={pair} status={pairStatus} refreshAll={refreshAll} attempt={attempt} />
+          <UpdateSection item={pair} status={pairStatus} refreshAll={refreshAll} working={working} updateItems={updateItems} attempt={attempt} />
         </>
       )}
       {asking && (

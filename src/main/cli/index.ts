@@ -14,7 +14,10 @@ type Listed = Awaited<ReturnType<typeof installedPackages>>
 /** 터미널 프로그램의 목록. AI 도구의 설정과는 관계없다. */
 export class Clis {
   private readonly needs: Needs
-  private changing = false
+  /** 설치하거나 지우거나 업데이트하는 중인 패키지 */
+  private readonly changing = new Set<string>()
+  /** npm은 여러 개를 한꺼번에 바꾸면 서로 망가뜨릴 수 있어, node를 바꾸는 일까지 한 줄로 세운다. */
+  private npmLine: Promise<unknown> = Promise.resolve()
   /** 마지막으로 읽은 패키지 목록. 설치하거나 지우면 버린다. */
   private listed?: Listed
   private listing?: Promise<Listed>
@@ -89,10 +92,14 @@ export class Clis {
     return this.needs.set(itemId, needed ? mainName(checkCommand(name)) : name, needed)
   }
 
-  /** 사용자가 확인한 패키지(`shown`)를 설치하거나 지우거나 업데이트하고, 명령어가 생겼는지 본다. 돌려주는 글은 더 알려 줄 것 */
+  /**
+   * 사용자가 확인한 패키지(`shown`)를 설치하거나 지우거나 업데이트하고, 명령어가 생겼는지 본다. 돌려주는 글은 더 알려 줄 것.
+   * 여러 개를 함께 할 수 있다. winget은 내려받기를 함께 하고, 설치는 스스로 차례를 지킨다.
+   */
   async change(command: string, action: CliAction, shown: Package): Promise<string> {
-    if (this.changing) throw new Error('다른 프로그램을 설치하거나 삭제하는 중입니다. 끝난 뒤에 다시 누르세요.')
-    this.changing = true
+    const key = `${shown.manager}:${shown.id}`
+    if (this.changing.has(key)) throw new Error(`${command}은(는) 이미 설치하거나 삭제하는 중입니다. 끝난 뒤에 다시 누르세요.`)
+    this.changing.add(key)
     try {
       // 이미 있는 것을 바꾸려면 어떻게 설치했는지 알아야 하지만, 설치할 때는 명령어가 없는 것만 보면 된다.
       const { packages } = action !== 'install' ? (this.listed ?? (await this.readPackages())) : { packages: [] }
@@ -109,8 +116,10 @@ export class Clis {
       if (now.package.manager !== shown.manager || now.package.id !== shown.id) {
         throw new Error('확인한 뒤에 설치 방법이 바뀌었습니다. 목록을 새로 고치고 다시 누르세요.')
       }
+      const target = now.package
+      const work = () => change(this.programs, action, target)
       try {
-        await change(this.programs, action, now.package)
+        await (target.manager === 'npm' || command === 'node' ? this.inNpmLine(work) : work())
       } finally {
         this.listed = this.listing = undefined
       }
@@ -120,8 +129,14 @@ export class Clis {
       if (action === 'update') return ''
       return path ? '다른 방법으로 설치한 것이 남아 있어 명령어는 계속 쓸 수 있습니다.' : ''
     } finally {
-      this.changing = false
+      this.changing.delete(key)
     }
+  }
+
+  private inNpmLine(work: () => Promise<void>): Promise<void> {
+    const result = this.npmLine.then(work)
+    this.npmLine = result.catch(() => undefined)
+    return result
   }
 
   /** 목록에 없는 프로그램을 더한다. 설치하지는 않는다. */

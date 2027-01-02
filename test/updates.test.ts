@@ -190,3 +190,34 @@ it('버전이 그대로면 업데이트했다고 하지 않는다', async () => 
   await expect(garage.update('plugin:p@m')).rejects.toThrow('바꾼 것이 없습니다')
   expect(await garage.listHistory()).toEqual([])
 })
+
+it('여러 개를 확인해 두고 차례로 업데이트하며, 새로 생긴 명령을 알린다', async () => {
+  const a: FakeRepo = { files: { 'SKILL.md': skill('가'), 'run.sh': 'echo 1' } }
+  const b: FakeRepo = { files: { 'SKILL.md': skill('나') } }
+  const { garage, install, root } = await setup({ 'o/a': a, 'o/b': b })
+  await install('o/a')
+  await install('o/b')
+  push(a, { 'SKILL.md': skill('가2'), 'run.sh': 'echo 1' })
+  push(b, { 'SKILL.md': skill('나2'), 'new.sh': 'echo 2' })
+  expect(await garage.previewUpdate('skill:a')).toMatchObject({ changed: ['SKILL.md'], newRisks: false })
+  expect(await garage.previewUpdate('skill:b')).toMatchObject({ added: ['new.sh'], newRisks: true })
+  expect(await Promise.all([garage.update('skill:a'), garage.update('skill:b')])).toEqual([{ status: 'updated' }, { status: 'updated' }])
+  expect(await readFile(join(root, 'skills/a/SKILL.md'), 'utf8')).toBe(skill('가2'))
+  expect(await readFile(join(root, 'skills/b/SKILL.md'), 'utf8')).toBe(skill('나2'))
+  await expect(garage.update('skill:a')).rejects.toThrow('먼저 확인')
+})
+
+it('설치가 끝나기 전에 다른 것을 살펴보고 이어서 설치할 수 있다', async () => {
+  const { garage, root } = await setup({
+    'o/a': { files: { 'SKILL.md': skill('가') } }, 'o/many': { files: { 'x/SKILL.md': skill('엑스'), 'y/SKILL.md': skill('와이') } }
+  })
+  const first = await garage.inspect('o/a')
+  const installing = garage.install(first.token, first.choices[0]!.key)
+  const second = await garage.inspect('o/many')
+  const both = second.choices.map((choice) => garage.install(second.token, choice.key))
+  expect((await garage.inspect('o/a')).token).not.toBe(first.token)
+  await Promise.all([installing, ...both])
+  expect((await readdir(join(root, 'skills'))).sort()).toEqual(['a', 'mine', 'x', 'y'])
+  await expect(garage.install(first.token, first.choices[0]!.key)).rejects.toThrow('받아 둔 내용이 없습니다')
+  await garage.dispose()
+})

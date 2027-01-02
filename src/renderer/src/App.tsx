@@ -12,7 +12,7 @@ import { HistoryScreen } from './HistoryScreen'
 import { InstalledScreen } from './InstalledScreen'
 import { PresetScreen } from './PresetScreen'
 import { SettingsScreen } from './SettingsScreen'
-import { CHOICES, CLI_ACTIONS, KIND_NAMES, KIND_OBJECTS, WHEN_APPLIED, fullName, stateName, whenApplied, withEnabled, type Filter } from './view'
+import { CHOICES, CLI_ACTIONS, CLI_DOING, KIND_NAMES, KIND_OBJECTS, WHEN_APPLIED, fullName, stateName, whenApplied, withEnabled, type Filter } from './view'
 
 type Screen = Filter | 'cli' | 'explore' | 'presets' | 'history' | 'settings'
 
@@ -22,7 +22,23 @@ export interface Notice {
   undoId?: string
   /** 이 앱의 새 버전을 알리는 글 */
   appUpdate?: boolean
+  /** 뒤에서 하던 일의 결과. 잇따라 끝나면 모아서 보여 준다. */
+  background?: boolean
 }
+
+/** 뒤에서 하는 일마다 버튼에 보일 글. 화면을 옮겨도 남는다. */
+export type Working = ReadonlyMap<string, string>
+/** `name`은 결과를 모아 보여 줄 때 무엇이 실패했는지 알리는 이름 */
+export type InBackground = (name: string, keys: string[], doing: string, work: () => Promise<Notice | void>) => Promise<boolean>
+
+interface Approval {
+  id: string
+  action: string
+  about: string
+  command: string
+  answer(allowed: boolean): void
+}
+export type Approve = (question: Omit<Approval, 'id' | 'answer'>) => Promise<boolean>
 
 const CLI_RESULTS: Record<CliAction, string> = {
   install: '설치했습니다. 새 세션과 새 터미널부터 쓸 수 있습니다.',
@@ -51,8 +67,9 @@ export function App() {
   const lastCliRead = useRef(0)
   /** 확인을 받는 중인 설치나 삭제 */
   const [askingCli, setAskingCli] = useState<{ cli: Cli; action: CliAction } | null>(null)
-  /** 설치하거나 지우는 중인 프로그램. 화면을 옮겨도 남는다. */
-  const [changingCli, setChangingCli] = useState<string | null>(null)
+  const [working, setWorking] = useState<Working>(new Map())
+  /** 실행해도 되는지 묻고 있는 명령. 맨 앞의 것부터 보여 준다. */
+  const [approvals, setApprovals] = useState<Approval[]>([])
 
   /** 이 앱의 새 버전 번호 */
   const [appUpdate, setAppUpdate] = useState<string | null>(null)
@@ -214,14 +231,61 @@ export function App() {
       return { text: `${item.name} 스킬을 ${isCodex(item.id) ? 'Claude Code' : 'Codex'}에도 추가했습니다. ${whenApplied(other)}` }
     })
 
+  /** 기다리지 않고 다른 일을 할 수 있게 뒤에서 한다. */
+  const inBackground: InBackground = async (name, keys, doing, work) => {
+    if (appProgress !== null) {
+      setNotice({ text: 'AI Garage를 업데이트하는 중입니다. 앱이 다시 열린 뒤에 하세요.', error: true })
+      return false
+    }
+    // 먼저 끝난 것의 결과나 읽지 않은 오류를 덮어쓰지 않는다.
+    const report = ({ text, error }: Notice) =>
+      setNotice((now) => (now && (now.background || now.error) ? { text: `${now.text}\n${text}`, error: now.error || error, background: true } : { text, error, background: true }))
+    setWorking((now) => new Map([...now, ...keys.map((key) => [key, doing] as const)]))
+    try {
+      const result = await work()
+      if (result) report(result)
+      return true
+    } catch (error) {
+      report({ text: `${name}: ${messageOf(error)}`, error: true })
+      return false
+    } finally {
+      setWorking((now) => new Map([...now].filter(([key]) => !keys.includes(key))))
+    }
+  }
+
+  const approve: Approve = (question) => new Promise((answer) => setApprovals((now) => [...now, { ...question, id: crypto.randomUUID(), answer }]))
+
+  /** 하나가 실패해도 나머지는 계속한다. */
+  const updateItems = (items: Item[]) =>
+    inBackground('업데이트', items.map((item) => `update:${item.id}`), '업데이트하는 중', async () => {
+      const done: Item[] = []
+      const failed: string[] = []
+      for (const item of items) {
+        try {
+          let result = await window.garage.update(item.id)
+          if (result.status === 'needs-approval') {
+            const about = `${fullName(item)} 플러그인을 업데이트하면 아래 명령을 이 PC에서 실행합니다.`
+            if (!(await approve({ action: '실행하고 업데이트', about, command: result.command }))) continue
+            result = await window.garage.update(item.id, result.approval)
+            if (result.status === 'needs-approval') throw new Error('실행할 명령이 그사이 바뀌었습니다. 다시 확인하세요.')
+          }
+          done.push(item)
+        } catch (error) {
+          failed.push(`${fullName(item)}: 업데이트하지 못했습니다. ${messageOf(error)}`)
+        }
+      }
+      if (done.length > 0) await refreshAll()
+      const old = done.some((item) => item.kind === 'skill') ? ' 스킬의 이전 버전은 휴지통에 있습니다.' : ''
+      const what = done.length === 1 ? `${fullName(done[0]!)}: 업데이트했습니다.` : `${done.length}개를 업데이트했습니다.`
+      const text = done.length > 0 ? `${what}${old} ${[...new Set(done.map(whenApplied))].join(' ')}` : ''
+      if (text || failed.length > 0) return { text: [text, ...failed].filter(Boolean).join('\n'), error: failed.length > 0 }
+    })
+
   async function changeCli({ command, package: shown }: Cli, action: CliAction) {
-    if (appProgress !== null) return setNotice({ text: 'AI Garage를 업데이트하는 중입니다. 앱이 다시 열린 뒤에 하세요.', error: true })
-    setChangingCli(command)
-    await attempt(async () => {
+    await inBackground(command, [`cli:${command}`], CLI_DOING[action], async () => {
       const note = await window.garage.changeCli(command, action, shown!)
       return { text: `${command}: ${CLI_RESULTS[action]} ${note}`.trim() }
     })
-    setChangingCli(null)
     // Claude Code가 생기면 플러그인도 읽을 수 있다.
     void (command === 'claude' ? refreshAll() : refreshClis())
   }
@@ -234,7 +298,7 @@ export function App() {
     })
 
   async function updateApp() {
-    if (changingCli) return setNotice({ text: `${changingCli} 작업이 끝난 뒤에 업데이트하세요.`, error: true })
+    if (working.size > 0) return setNotice({ text: '진행 중인 설치나 업데이트가 끝난 뒤에 하세요.', error: true })
     setNotice(null)
     // 받은 정도가 설정에 나온다.
     setScreen('settings')
@@ -314,11 +378,11 @@ export function App() {
       {screen === 'history' ? (
         <HistoryScreen undo={undo} attempt={attempt} refreshItems={refreshView} />
       ) : screen === 'explore' ? (
-        <ExploreScreen codex={inventory?.codex ?? false} attempt={attempt} refreshItems={refreshAll} installed={new Set(inventory?.items.flatMap((item) => [item.id, item.source ?? '']).map((text) => text.toLowerCase()))} />
+        <ExploreScreen codex={inventory?.codex ?? false} attempt={attempt} working={working} inBackground={inBackground} approve={approve} refreshItems={refreshAll} installed={new Set(inventory?.items.flatMap((item) => [item.id, item.source ?? '']).map((text) => text.toLowerCase()))} />
       ) : screen === 'presets' ? (
         <PresetScreen attempt={attempt} refreshItems={refreshView} />
       ) : screen === 'cli' ? (
-        <CliScreen report={clis} loading={readingClis} items={inventory?.items ?? []} refresh={refreshClis} attempt={attempt} changing={changingCli} ask={(cli, action) => setAskingCli({ cli, action })} />
+        <CliScreen report={clis} loading={readingClis} items={inventory?.items ?? []} refresh={refreshClis} attempt={attempt} working={working} ask={(cli, action) => setAskingCli({ cli, action })} />
       ) : screen === 'settings' ? (
         <SettingsScreen attempt={attempt} updates={updates} setUpdates={setUpdates} summaries={summaries} setSummaryMode={setSummaryMode} projects={projects} setProjects={setProjects} appUpdate={appUpdate} appProgress={appProgress} checkApp={checkApp} askUpdateApp={() => setAskingApp(true)} />
       ) : (
@@ -339,7 +403,8 @@ export function App() {
           needs={clis?.needs}
           clis={clis?.clis ?? []}
           checkingClaude={clis === null && readingClis}
-          changingCli={changingCli}
+          working={working}
+          updateItems={updateItems}
           askInstall={(cli) => setAskingCli({ cli, action: 'install' })}
           setNeeds={(needs) => {
             setClis((now) => now && { ...now, needs })
@@ -379,6 +444,24 @@ export function App() {
                 ? `${askingCli.action === 'update' ? '그 프로그램을 쓰는 창은 먼저 닫으세요. ' : ''}진행하면 그 프로그램의 사용 조건에 동의하는 것입니다. 크기에 따라 몇 분 걸릴 수 있습니다.`
                 : 'npm 패키지는 설치하면서 프로그램을 실행할 수 있습니다. 믿을 수 있는 것인지 확인하세요.'}
           </p>
+        </Confirm>
+      )}
+      {approvals[0] && (
+        <Confirm
+          key={approvals[0].id}
+          title="이 명령을 실행해도 될까요?"
+          action={approvals[0].action}
+          danger
+          close={() => {
+            const [{ answer }] = approvals as [Approval]
+            setApprovals((now) => now.slice(1))
+            // 허락할 때도 창을 먼저 닫으므로, 그 답이 앞서도록 나중에 답한다.
+            queueMicrotask(() => answer(false))
+          }}
+          confirm={() => approvals[0]!.answer(true)}
+        >
+          <p>{approvals[0].about} 무엇을 하는 명령인지 모르면 취소하세요.</p>
+          <pre>{approvals[0].command}</pre>
         </Confirm>
       )}
       {askingApp && (

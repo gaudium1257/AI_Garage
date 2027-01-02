@@ -1,5 +1,6 @@
 import { lstat, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import type { Risk } from '../../shared/install'
 import { CODEX } from '../../shared/items'
 import type { UpdatePreview, UpdateReport, UpdateResult, UpdateStatus } from '../../shared/updates'
 import { atomicWrite } from '../safety/atomic-write'
@@ -14,7 +15,8 @@ import { filesIn, findSkills, risksOf } from './scan'
 type InOrder = <T>(work: () => Promise<T>) => Promise<T>
 
 interface Pending {
-  itemId: string
+  /** 새 내용을 받아 둔 임시 폴더 */
+  temporary: string
   /** 스킬이면 새 내용이 든 폴더와 커밋 */
   skill?: { folder: string; record: SkillRecord }
 }
@@ -24,7 +26,10 @@ const AVAILABLE: UpdateStatus = { state: 'available' }
 
 /** 새 버전이 있는지 확인하고, 바뀔 파일을 보여 준 뒤 업데이트한다. */
 export class Updater {
-  private pending: Pending | undefined
+  /** 바뀔 내용을 확인한 것. 여러 개를 확인해 두고 차례로 업데이트할 수 있다. */
+  private readonly pending = new Map<string, Pending>()
+  /** 여러 개를 이어서 확인할 때 마켓플레이스를 매번 새로 받지 않는다. */
+  private plugins: { at: number; list: CatalogPlugin[] } | undefined
   private checking: Promise<UpdateReport> | undefined
   /** 확인하는 동안 사용자가 바꾼 항목. 늦게 온 확인 결과로 덮어쓰지 않는다. */
   private readonly touched = new Set<string>()
@@ -131,6 +136,7 @@ export class Updater {
     if ((await lstat(folder)).isSymbolicLink()) {
       throw new Error('다른 폴더에 연결된 스킬입니다. 원본이 있는 곳에서 업데이트하세요.')
     }
+    await this.forget(itemId)
     const address = parseAddress(input)
     const [repo, sha] = await Promise.all([this.github.info(address), this.github.commit(address)])
     return this.inTemporary(async (temporary) => {
@@ -151,10 +157,17 @@ export class Updater {
   }
 
   async preview(itemId: string): Promise<UpdatePreview> {
-    await this.dispose()
+    await this.forget(itemId)
     await mkdir(this.temporary, { recursive: true })
     const temporary = await mkdtemp(join(this.temporary, 'update-'))
-    return itemId.startsWith('plugin:') ? this.previewPlugin(itemId, temporary) : this.previewSkill(itemId, temporary)
+    this.pending.set(itemId, { temporary })
+    try {
+      return await (itemId.startsWith('plugin:') ? this.previewPlugin(itemId, temporary) : this.previewSkill(itemId, temporary))
+    } catch (error) {
+      // 확인하지 못한 것은 업데이트할 수 없다.
+      await this.forget(itemId)
+      throw error
+    }
   }
 
   private async previewSkill(itemId: string, temporary: string): Promise<UpdatePreview> {
@@ -169,35 +182,44 @@ export class Updater {
     if (!files.includes('SKILL.md')) throw new Error('저장소에서 이 스킬이 없어졌습니다.')
     const [now, after] = await Promise.all([fingerprint(folder), fingerprint(next)])
     const edits = compare(record.files, now)
-    this.pending = { itemId, skill: { folder: next, record: { ...record, sha, files: after } } }
+    this.pending.set(itemId, { temporary, skill: { folder: next, record: { ...record, sha, files: after } } })
+    const risks = await risksOf(next, files)
     return {
       ...compare(now, after),
       edited: record.sha ? [...edits.added, ...edits.changed, ...edits.removed].sort() : null,
-      risks: await risksOf(next, files)
+      risks,
+      newRisks: hasNew(risks, await risksOf(folder, await filesIn(folder)))
     }
   }
 
   private async previewPlugin(itemId: string, temporary: string): Promise<UpdatePreview> {
-    const plugin = (await this.tool.refreshedPlugins()).find((one) => `plugin:${one.id}` === itemId)
+    const plugin = (await this.recentPlugins()).find((one) => `plugin:${one.id}` === itemId)
     if (!plugin?.entry || !plugin.marketplace) throw new Error('마켓플레이스에서 정보를 찾지 못했습니다.')
     const { folder, warning, risk } = await pluginContent(this.github, plugin.entry, plugin.marketplace.root, temporary)
-    this.pending = { itemId }
-    if (!folder) return { added: [], changed: [], removed: [], edited: [], risks: risk ? [risk] : [{ label: warning!, names: [] }] }
+    if (!folder) return { added: [], changed: [], removed: [], edited: [], risks: risk ? [risk] : [{ label: warning!, names: [] }], newRisks: true }
     const manifest = await readConfig(join(folder, '.claude-plugin', 'plugin.json')).catch((): JsonObject => ({}))
     const [now, after] = await Promise.all([fingerprint(plugin.installPath), fingerprint(folder)])
     // Claude Code가 설치하면서 만든 표시는 비교하지 않는다.
     const own = Object.fromEntries(Object.entries(now).filter(([file]) => !/^\.(in_use|orphaned_at)/.test(file)))
+    const risks = await risksOf(folder, await filesIn(folder), [plugin.entry, manifest])
+    const old = await readConfig(join(plugin.installPath, '.claude-plugin', 'plugin.json')).catch((): JsonObject => ({}))
     return {
       ...compare(own, after),
       edited: [],
-      risks: await risksOf(folder, await filesIn(folder), [plugin.entry, manifest])
+      risks,
+      newRisks: hasNew(risks, await risksOf(plugin.installPath, Object.keys(own), [plugin.entry, old]))
     }
+  }
+
+  private async recentPlugins(): Promise<CatalogPlugin[]> {
+    if (!this.plugins || Date.now() - this.plugins.at > 60_000) this.plugins = { list: await this.tool.refreshedPlugins(), at: Date.now() }
+    return this.plugins.list
   }
 
   /** 미리 본 내용으로 업데이트한다. */
   async apply(itemId: string, approval?: string): Promise<UpdateResult> {
-    const pending = this.pending
-    if (pending?.itemId !== itemId) throw new Error('바뀔 내용을 먼저 확인하세요.')
+    const pending = this.pending.get(itemId)
+    if (!pending) throw new Error('바뀔 내용을 먼저 확인하세요.')
     if (pending.skill) {
       const { name, folder } = await this.tool.skillFolder(itemId)
       const records = await this.records.all()
@@ -217,7 +239,7 @@ export class Updater {
         throw new Error('Claude Code가 이미 최신 버전이라고 답해 바꾼 것이 없습니다.')
       }
     }
-    await this.dispose()
+    await this.forget(itemId)
     await this.setStatus(itemId, LATEST)
     return { status: 'updated' }
   }
@@ -225,23 +247,31 @@ export class Updater {
   /** 새로 설치하거나 지운 항목의 예전 결과를 버린다. */
   async setStatus(itemId: string, status: UpdateStatus | undefined): Promise<void> {
     this.touched.add(itemId)
+    this.plugins = undefined
     const { statuses, ...rest } = await this.saved()
     const { [itemId]: _old, ...others } = statuses
     await this.save({ ...rest, statuses: status ? { ...others, [itemId]: status } : others })
   }
 
+  /** 확인만 하고 업데이트하지 않은 것을 버린다. */
+  private async forget(itemId: string): Promise<void> {
+    const pending = this.pending.get(itemId)
+    this.pending.delete(itemId)
+    if (pending) await rm(this.pending.size > 0 ? pending.temporary : this.temporary, { recursive: true, force: true })
+  }
+
   async dispose(): Promise<void> {
-    this.pending = undefined
+    this.pending.clear()
     await rm(this.temporary, { recursive: true, force: true })
   }
 
   private async inTemporary<T>(work: (folder: string) => Promise<T>): Promise<T> {
-    await this.dispose()
     await mkdir(this.temporary, { recursive: true })
+    const folder = await mkdtemp(join(this.temporary, 'link-'))
     try {
-      return await work(await mkdtemp(join(this.temporary, 'link-')))
+      return await work(folder)
     } finally {
-      await this.dispose()
+      await rm(folder, { recursive: true, force: true })
     }
   }
 
@@ -268,6 +298,13 @@ function compare(before: Files, after: Files): { added: string[]; changed: strin
     changed: Object.keys(after).filter((file) => Object.hasOwn(before, file) && before[file] !== after[file]),
     removed: Object.keys(before).filter((file) => !Object.hasOwn(after, file))
   }
+}
+
+/** 이름이나 내용이 지금 것에 없는 것이 하나라도 있는지 */
+function hasNew(after: Risk[], before: Risk[]): boolean {
+  const keys = (risks: Risk[]) => risks.flatMap((risk) => risk.names.map((name, index) => JSON.stringify([risk.label, name, risk.texts?.[index] ?? null])))
+  const known = new Set(keys(before))
+  return keys(after).some((key) => !known.has(key))
 }
 
 const isSame = ({ added, changed, removed }: ReturnType<typeof compare>): boolean =>

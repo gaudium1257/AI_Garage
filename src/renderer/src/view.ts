@@ -10,6 +10,13 @@ export const KIND_NAMES: Record<ItemKind, string> = { skill: '스킬', plugin: '
 
 export const CLI_ACTIONS: Record<CliAction, string> = { install: '설치', remove: '삭제', update: '업데이트' }
 
+/** 하는 동안 버튼에 보이는 글 */
+export const CLI_DOING: Record<CliAction, string> = { install: '설치하는 중', remove: '삭제하는 중', update: '업데이트하는 중' }
+
+/** 앱에서 업데이트할 수 있는 것인지. 출처를 모르는 스킬은 주소를 먼저 연결해야 한다. */
+export const canUpdate = (item: Item): boolean =>
+  !item.lock && !item.partOf && (item.kind === 'skill' ? !!item.source && !!item.folder : item.kind === 'plugin' && !isCodex(item.id))
+
 /** 받침에 맞춘 조사까지 붙인 이름 */
 export const KIND_OBJECTS: Record<ItemKind, string> = { skill: '스킬을', plugin: '플러그인을', mcp: 'MCP를' }
 

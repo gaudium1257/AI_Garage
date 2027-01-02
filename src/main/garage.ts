@@ -214,14 +214,13 @@ export class Garage {
     return this.installer.open(await this.plugins.find(id))
   }
 
-  previewInstall(token: string, key: string): Promise<InstallPreview> {
-    return this.inOrder(async () => {
-      const [claude, codex] = await Promise.all([this.tool.list(), this.codex?.list()])
-      const preview = await this.installer.preview(token, key, claude)
-      const skill = codex && (await this.installer.skill(token, key))
-      if (!skill) return preview
-      return { ...preview, codex: { ...(await codexFit(skill.folder, mcpFinder(codex.items))), conflict: codexConflict(skill.name, codex) } }
-    })
+  /** 읽기만 하므로 진행 중인 설치를 기다리지 않는다. 이름이 겹치는지는 설치할 때 다시 본다. */
+  async previewInstall(token: string, key: string): Promise<InstallPreview> {
+    const [claude, codex] = await Promise.all([this.tool.list(), this.codex?.list()])
+    const preview = await this.installer.preview(token, key, claude)
+    const skill = codex && (await this.installer.skill(token, key))
+    if (!skill) return preview
+    return { ...preview, codex: { ...(await codexFit(skill.folder, mcpFinder(codex.items))), conflict: codexConflict(skill.name, codex) } }
   }
 
   /** 설치된 것에 들어 있는 명령과 스크립트 */
@@ -277,7 +276,21 @@ export class Garage {
     await this.history.add({ itemId: `codex:skill:${name}`, kind: 'skill', name, action: 'install' })
   }
 
-  install(token: string, key: string, approval?: string, tools: Tool[] = ['claude']): Promise<InstallResult> {
+  /** 차례를 기다리는 동안 다른 것을 살펴봐도 된다. */
+  async install(token: string, key: string, approval?: string, tools?: Tool[]): Promise<InstallResult> {
+    // 허락을 물은 것은 답이 올 때까지 이미 남겨 두었다.
+    if (approval === undefined) this.installer.keep(token)
+    let asking = false
+    try {
+      const result = await this.installInOrder(token, key, approval, tools)
+      asking = result.status === 'needs-approval'
+      return result
+    } finally {
+      if (!asking) await this.installer.release(token)
+    }
+  }
+
+  private installInOrder(token: string, key: string, approval?: string, tools: Tool[] = ['claude']): Promise<InstallResult> {
     return this.write(async () => {
       if (tools.includes('codex')) {
         const skill = await this.installer.skill(token, key)

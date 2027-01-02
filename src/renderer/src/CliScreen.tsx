@@ -1,7 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import type { Cli, CliAction, CliReport, Manager } from '../../shared/clis'
 import type { Item } from '../../shared/items'
-import type { Attempt } from './App'
+import type { Attempt, Working } from './App'
+import { CLI_ACTIONS, CLI_DOING } from './view'
 
 interface Props {
   report: CliReport | null
@@ -10,13 +11,12 @@ interface Props {
   /** `packages`가 false면 패키지 목록은 다시 읽지 않는다. */
   refresh(packages?: boolean, checkNow?: boolean): Promise<void>
   attempt: Attempt
-  /** 설치하거나 지우는 중인 프로그램 */
-  changing: string | null
+  working: Working
   ask(cli: Cli, action: CliAction): void
 }
 
 /** 터미널에서 쓰는 프로그램. 켜고 끄는 것이 없어 설치 여부와 쓰는 곳을 보여 준다. */
-export function CliScreen({ report, loading, items, refresh, attempt, changing, ask }: Props) {
+export function CliScreen({ report, loading, items, refresh, attempt, working, ask }: Props) {
   const drop = (cli: Cli) =>
     attempt(async () => {
       await window.garage.dropCli(cli.command)
@@ -34,7 +34,7 @@ export function CliScreen({ report, loading, items, refresh, attempt, changing, 
         {about}
         <ul className="records">
           {clis.map((cli) => (
-            <Row key={cli.command} cli={cli} users={users(cli)} complete={report!.complete} changing={changing} ask={ask} drop={drop} />
+            <Row key={cli.command} cli={cli} users={users(cli)} complete={report!.complete} doing={working.get(`cli:${cli.command}`)} ask={ask} drop={drop} />
           ))}
         </ul>
       </>
@@ -105,14 +105,17 @@ function AddForm({ attempt, refresh }: Pick<Props, 'attempt' | 'refresh'>) {
   )
 }
 
-interface RowProps extends Pick<Props, 'changing' | 'ask'> {
+interface RowProps extends Pick<Props, 'ask'> {
   cli: Cli
+  /** 이 프로그램에 하고 있는 일 */
+  doing?: string
   users: string[]
   complete: boolean
   drop(cli: Cli): void
 }
 
-function Row({ cli, users, complete, changing, ask, drop }: RowProps) {
+function Row({ cli, users, complete, doing, ask, drop }: RowProps) {
+  const label = (action: CliAction) => (doing === CLI_DOING[action] ? doing : CLI_ACTIONS[action])
   const how = cli.managed ? `${cli.package!.manager}으로 설치됨` : !cli.installed ? undefined : complete ? '다른 방법으로 설치됨' : '설치한 방법을 확인하는 중'
   const shown = users.length > 3 ? `${users.slice(0, 3).join(', ')} 외 ${users.length - 3}개` : users.join(', ')
   return (
@@ -129,22 +132,22 @@ function Row({ cli, users, complete, changing, ask, drop }: RowProps) {
       </span>
       <span className="buttons">
         {!cli.installed && cli.package && (
-          <button className="act" disabled={!complete || changing !== null} aria-label={`${cli.command} 설치`} onClick={() => ask(cli, 'install')}>
-            {changing === cli.command ? '설치하는 중' : '설치'}
+          <button className="act" disabled={!complete || doing !== undefined} aria-label={`${cli.command} 설치`} onClick={() => ask(cli, 'install')}>
+            {label('install')}
           </button>
         )}
         {cli.latest && cli.command !== 'claude' && (
-          <button className="act" disabled={changing !== null} aria-label={`${cli.command} 업데이트`} onClick={() => ask(cli, 'update')}>
-            {changing === cli.command ? '바꾸는 중' : '업데이트'}
+          <button className="act" disabled={doing !== undefined} aria-label={`${cli.command} 업데이트`} onClick={() => ask(cli, 'update')}>
+            {label('update')}
           </button>
         )}
         {cli.managed && cli.command !== 'claude' && (
-          <button className="act danger quiet" disabled={changing !== null} aria-label={`${cli.command} 삭제`} onClick={() => ask(cli, 'remove')}>
-            {changing === cli.command ? '바꾸는 중' : '삭제'}
+          <button className="act danger quiet" disabled={doing !== undefined} aria-label={`${cli.command} 삭제`} onClick={() => ask(cli, 'remove')}>
+            {label('remove')}
           </button>
         )}
         {cli.group === 'added' && (
-          <button className="act" disabled={changing !== null} aria-label={`${cli.command} 목록에서 빼기`} onClick={() => drop(cli)}>
+          <button className="act" disabled={doing !== undefined} aria-label={`${cli.command} 목록에서 빼기`} onClick={() => drop(cli)}>
             목록에서 빼기
           </button>
         )}
