@@ -203,8 +203,17 @@ export function InstalledScreen(props: Props) {
           )}
           {groups.map((group) => (
             <section key={group.title}>
-              <h2>{group.title}</h2>
-              {group.rows.map(({ item, inside, matchedInside }) => {
+              {group.folded ? (
+                <h2>
+                  <button className="fold" aria-expanded={opened.has(group.title)} onClick={() => switchOpen(group.title)}>
+                    {group.title}
+                    <span className="link">{opened.has(group.title) ? '접기' : `${group.rows.length}개 보기`}</span>
+                  </button>
+                </h2>
+              ) : (
+                <h2>{group.title}</h2>
+              )}
+              {(!group.folded || opened.has(group.title)) && group.rows.map(({ item, inside, matchedInside }) => {
                 const open = matchedInside || opened.has(item.id)
                 return (
                   <div key={item.id}>

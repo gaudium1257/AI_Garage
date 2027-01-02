@@ -33,6 +33,8 @@ export const fullName = (item: Item): string => (isCodex(item.id) ? `${item.name
 export interface Group {
   title: string
   rows: Row[]
+  /** 누르기 전에는 제목만 보여 준다. 검색하는 동안에는 찾은 것을 펼친다. */
+  folded?: boolean
 }
 
 interface Row {
@@ -66,7 +68,8 @@ export function groupItems(items: Item[], filter: Filter, query: string, summari
       const inside = ofKind.filter((item) => item.partOf && matches(item))
       groups.push({
         title: `플러그인에 들어 있는 ${KIND_NAMES[kind]}`,
-        rows: inside.map((item) => ({ item, inside: [], matchedInside: false }))
+        rows: inside.map((item) => ({ item, inside: [], matchedInside: false })),
+        folded: !words
       })
     }
   }

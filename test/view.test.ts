@@ -26,6 +26,9 @@ it('종류를 고르면 플러그인 안의 것도 따로 보여 준다', () => 
     ['스킬', 'sound'], ['플러그인에 들어 있는 스킬', 'figma-use'], ['보기만 할 수 있는 것', 'locked']
   ])
   expect(names('mcp', '')).toEqual([['플러그인에 들어 있는 MCP', 'figma-server']])
+  const folded = (query: string) => groupItems(items, 'skill', query).filter((group) => group.folded).map((group) => group.title)
+  expect(folded('')).toEqual(['플러그인에 들어 있는 스킬'])
+  expect(folded('figma')).toEqual([])
 })
 
 it('설명으로도 찾고, 플러그인 안에서 찾으면 찾은 것만 펼친다', () => {
