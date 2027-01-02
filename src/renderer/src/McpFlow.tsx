@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import type { McpField, McpPreview } from '../../shared/explore'
 import type { Tool } from '../../shared/install'
-import type { Attempt } from './App'
+import type { Attempt, InBackground, Working } from './App'
 import { Description } from './Description'
 import { ToolChoice } from './ToolChoice'
 import { appliedTo } from './view'
@@ -9,6 +9,8 @@ import { appliedTo } from './view'
 interface Props {
   preview: McpPreview
   attempt: Attempt
+  working: Working
+  inBackground: InBackground
   /** 이 PC에 Codex가 있는지 */
   codex: boolean
   refreshItems(): Promise<void>
@@ -16,31 +18,30 @@ interface Props {
 }
 
 /** MCP가 무엇을 실행하거나 어디에 연결하는지 보여 주고, 필요한 값을 받아 등록한다. */
-export function McpFlow({ preview, attempt, codex, refreshItems, close }: Props) {
+export function McpFlow({ preview, attempt, working, inBackground, codex, refreshItems, close }: Props) {
   const [key, setKey] = useState(preview.options[0]!.key)
   const [name, setName] = useState(preview.name)
   const [values, setValues] = useState<Record<string, string>>({})
   const [tools, setTools] = useState<Tool[]>(['claude'])
-  const [busy, setBusy] = useState(false)
+  const work = `mcp:${preview.id}`
+  const busy = working.has(work)
   const option = preview.options.find((one) => one.key === key)!
 
   async function install(event: FormEvent) {
     event.preventDefault()
-    setBusy(true)
     const given = Object.fromEntries(option.fields.map((field) => [field.key, values[field.key] ?? field.value ?? '']))
-    const done = await attempt(async () => {
+    await inBackground(name.trim(), [work], '추가하는 중', async () => {
       await window.garage.installMcp({ id: preview.id, option: key, name, values: given, tools })
+      close()
       await refreshItems()
       const login = option.kind === 'remote' ? ` 로그인이 필요하면 ${[tools.includes('claude') && 'Claude Code의 /mcp', tools.includes('codex') && `터미널의 codex mcp login ${name.trim()}`].filter(Boolean).join(', ')}에서 하세요.` : ''
       return { text: `${name.trim()} MCP를 추가했습니다. ${appliedTo(tools, 'mcp')}${login}` }
     })
-    setBusy(false)
-    if (done) close()
   }
 
   return (
     <>
-      <button className="act back" disabled={busy} onClick={close}>
+      <button className="act back" onClick={close}>
         검색으로 돌아가기
       </button>
       {preview.warnings.map((warning) => (
@@ -111,6 +112,7 @@ export function McpFlow({ preview, attempt, codex, refreshItems, close }: Props)
             {busy ? '추가하는 중' : '추가'}
           </button>
         </div>
+        {busy && <p className="dim" role="status">기다리지 않아도 됩니다. 검색으로 돌아가 다른 것을 이어서 설치할 수 있습니다.</p>}
       </form>
     </>
   )

@@ -35,6 +35,8 @@ interface Session {
 /** 깃허브 주소의 내용을 임시 폴더에 받아 보여 주고, 고른 것을 설치한다. */
 export class Installer {
   private session: Session | undefined
+  /** 설치가 끝나지 않아 다른 것을 살펴봐도 남겨 두는 것과, 그 안에서 설치 중인 개수 */
+  private readonly kept = new Map<string, { session: Session; count: number }>()
 
   constructor(
     private readonly tool: ToolModule,
@@ -89,9 +91,22 @@ export class Installer {
   }
 
   private async replace(session: Session): Promise<void> {
-    const previous = this.session?.folder
+    const previous = this.session
     this.session = session
-    if (previous) await rm(previous, { recursive: true, force: true })
+    if (previous && !this.kept.has(previous.token)) await rm(previous.folder, { recursive: true, force: true })
+  }
+
+  /** 설치를 누른 것은 차례를 기다리는 동안 지우지 않는다. */
+  keep(token: string): void {
+    this.kept.set(token, { session: this.current(token), count: (this.kept.get(token)?.count ?? 0) + 1 })
+  }
+
+  async release(token: string): Promise<void> {
+    const kept = this.kept.get(token)
+    if (!kept || --kept.count > 0) return
+    this.kept.delete(token)
+    const { session } = kept
+    if (session !== this.session) await rm(session.folder, { recursive: true, force: true })
   }
 
   async preview(token: string, key: string, inventory: Inventory): Promise<InstallPreview> {
@@ -141,12 +156,14 @@ export class Installer {
   /** 받아 둔 임시 파일을 지운다. */
   async dispose(): Promise<void> {
     this.session = undefined
+    this.kept.clear()
     await rm(this.temporary, { recursive: true, force: true })
   }
 
   private current(token: string): Session {
-    if (this.session?.token !== token) throw new Error('받아 둔 내용이 없습니다. 주소를 다시 확인하세요.')
-    return this.session
+    const session = this.session?.token === token ? this.session : this.kept.get(token)?.session
+    if (!session) throw new Error('받아 둔 내용이 없습니다. 주소를 다시 확인하세요.')
+    return session
   }
 
   private async previewSkill(session: Session, choice: InstallChoice, inventory: Inventory): Promise<InstallPreview> {

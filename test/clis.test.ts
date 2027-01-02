@@ -149,7 +149,7 @@ it('실패하면 이유를 알리고 기록하지 않으며, 다시 할 수 있�
   await garage.changeCli('ffmpeg', 'install', FFMPEG)
 })
 
-it('관리하지 않는 것과 claude는 지우지 않고, 동시에 둘을 바꾸지 않는다', async () => {
+it('관리하지 않는 것과 claude는 지우지 않고, 하고 있는 것을 또 하지 않는다', async () => {
   const { garage, calls } = await setup({}, {
     commands: { winget: '1', npm: '1', git: '2.5.1', claude: '2.1.346' }, npm: { '@anthropic-ai/claude-code': '2.1.346' }, store
   })
@@ -160,8 +160,42 @@ it('관리하지 않는 것과 claude는 지우지 않고, 동시에 둘을 바�
   await expect(garage.changeCli('ffmpeg', 'install', VERCEL)).rejects.toThrow('설치 방법이 바뀌었습니다')
   expect(calls.filter((call) => /install/.test(call))).toEqual([])
   const first = garage.changeCli('ffmpeg', 'install', FFMPEG)
-  await expect(garage.changeCli('vercel', 'install', VERCEL)).rejects.toThrow('설치하거나 삭제하는 중')
+  await expect(garage.changeCli('ffmpeg', 'install', FFMPEG)).rejects.toThrow('이미 설치하거나 삭제하는 중')
   await first
+})
+
+it('하나를 설치하는 동안 다른 것도 설치하고, npm은 한 번에 하나씩만 한다', async () => {
+  const { garage, programs, pc } = await setup({}, { store: { ...store, pnpm: { command: 'pnpm', version: '1' }, bun: { command: 'bun', version: '1' } } })
+  const real = programs.run
+  const running = new Set<string>()
+  const together: string[][] = []
+  let open = () => {}
+  const wall = new Promise<void>((resolve) => (open = resolve))
+  programs.run = async (path, args, minutes) => {
+    if (args[0] !== 'install') return real(path, args, minutes)
+    const id = args.find((arg) => pc.store[arg])!
+    running.add(id)
+    together.push([...running])
+    await wall
+    try {
+      return await real(path, args, minutes)
+    } finally {
+      running.delete(id)
+    }
+  }
+  await garage.addCli('tool-a', { manager: 'npm', id: 'pnpm' })
+  await garage.addCli('tool-b', { manager: 'npm', id: 'bun' })
+  const all = Promise.all([
+    garage.changeCli('ffmpeg', 'install', FFMPEG), garage.changeCli('tool-a', 'install', { manager: 'npm', id: 'pnpm' }),
+    garage.changeCli('tool-b', 'install', { manager: 'npm', id: 'bun' })
+  ])
+  await expect.poll(() => running.size).toBe(2)
+  expect(running).toContain(FFMPEG.id)
+  open()
+  await all
+  expect(together.every((ids) => !(ids.includes('pnpm') && ids.includes('bun')))).toBe(true)
+  expect(pc.npm).toEqual({ pnpm: '1', bun: '1' })
+  expect((await garage.listHistory()).filter((entry) => entry.action === 'install')).toHaveLength(3)
 })
 
 it('명령어가 바로 보이지 않거나 다른 설치본이 남으면 알려 준다', async () => {

@@ -1,41 +1,31 @@
 import { useState, type FormEvent } from 'react'
 import type { Item } from '../../shared/items'
 import type { UpdatePreview, UpdateStatus } from '../../shared/updates'
-import type { Attempt } from './App'
+import type { Attempt, Working } from './App'
 import { Confirm } from './Confirm'
 import { CONTENTS_TITLE, Risks } from './Risks'
-import { KIND_NAMES, fullName, whenApplied } from './view'
+import { KIND_NAMES, fullName } from './view'
 
 interface Props {
   item: Item
   status?: UpdateStatus
   refreshAll(): Promise<void>
   attempt: Attempt
+  working: Working
+  updateItems(items: Item[]): Promise<boolean>
 }
 
-export function UpdateSection({ item, status, refreshAll, attempt }: Props) {
+export function UpdateSection({ item, status, refreshAll, attempt, working, updateItems }: Props) {
   const [preview, setPreview] = useState<UpdatePreview | null>(null)
-  const [command, setCommand] = useState<{ command: string; approval: string } | null>(null)
   const [address, setAddress] = useState('')
   const [busy, setBusy] = useState(false)
+  const updating = working.has(`update:${item.id}`)
 
   async function during(work: Parameters<Attempt>[0]) {
     setBusy(true)
     await attempt(work)
     setBusy(false)
   }
-
-  const update = (approval?: string) =>
-    during(async () => {
-      const result = await window.garage.update(item.id, approval)
-      if (result.status === 'needs-approval') {
-        setCommand(result)
-        return
-      }
-      await refreshAll()
-      const old = item.kind === 'skill' ? ' 이전 버전은 휴지통에 있습니다.' : ''
-      return { text: `${fullName(item)}: 업데이트했습니다.${old} ${whenApplied(item)}` }
-    })
 
   function link(event: FormEvent) {
     event.preventDefault()
@@ -69,48 +59,45 @@ export function UpdateSection({ item, status, refreshAll, attempt }: Props) {
     <div className="buttons">
       <button
         className="act main"
-        disabled={busy}
+        disabled={busy || updating}
         onClick={() => void during(async () => setPreview(await window.garage.previewUpdate(item.id)))}
       >
-        {busy ? '처리하는 중' : '업데이트'}
+        {updating ? '업데이트하는 중' : busy ? '확인하는 중' : '업데이트'}
       </button>
       {preview && (
         <Confirm
           title={`${fullName(item)} ${KIND_NAMES[item.kind]}을 업데이트할까요?`}
           action="업데이트"
           close={() => setPreview(null)}
-          confirm={() => void update()}
+          confirm={() => void updateItems([item])}
         >
           <div className="scroll">
-            <Edited files={preview.edited} />
-            <Risks
-              risks={[
-                { label: '바뀌는 파일', names: preview.changed },
-                { label: '새로 생기는 파일', names: preview.added },
-                { label: '없어지는 파일', names: preview.removed }
-              ].filter((group) => group.names.length > 0)}
-            />
-            {preview.changed.length + preview.added.length + preview.removed.length === 0 && (
-              <p>바뀌는 파일을 찾지 못했습니다.</p>
-            )}
-            {preview.risks.length > 0 && <h3>새 버전에 {CONTENTS_TITLE}</h3>}
-            <Risks risks={preview.risks} />
+            <Changes preview={preview} />
           </div>
         </Confirm>
       )}
-      {command && (
-        <Confirm
-          title="이 명령을 실행해도 될까요?"
-          action="실행하고 업데이트"
-          danger
-          close={() => setCommand(null)}
-          confirm={() => void update(command.approval)}
-        >
-          <p>업데이트하면 아래 명령을 이 PC에서 실행합니다. 무엇을 하는 명령인지 모르면 취소하세요.</p>
-          <pre>{command.command}</pre>
-        </Confirm>
-      )}
     </div>
+  )
+}
+
+/** 업데이트하면 바뀌는 것 */
+export function Changes({ preview }: { preview: UpdatePreview }) {
+  return (
+    <>
+      <Edited files={preview.edited} />
+      <Risks
+        risks={[
+          { label: '바뀌는 파일', names: preview.changed },
+          { label: '새로 생기는 파일', names: preview.added },
+          { label: '없어지는 파일', names: preview.removed }
+        ].filter((group) => group.names.length > 0)}
+      />
+      {preview.changed.length + preview.added.length + preview.removed.length === 0 && (
+        <p>바뀌는 파일을 찾지 못했습니다.</p>
+      )}
+      {preview.risks.length > 0 && <h3>새 버전에 {CONTENTS_TITLE}</h3>}
+      <Risks risks={preview.risks} />
+    </>
   )
 }
 

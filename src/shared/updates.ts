@@ -18,6 +18,8 @@ export interface UpdatePreview {
   /** 사용자가 직접 고친 파일. 처음 설치한 모습을 모르면 null */
   edited: string[] | null
   risks: Risk[]
+  /** 지금 것에는 없던 명령, 스크립트, 프로그램이 있거나 알 수 없음 */
+  newRisks: boolean
 }
 
 export type UpdateResult =

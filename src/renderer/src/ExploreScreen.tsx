@@ -3,7 +3,7 @@ import { GlassMark } from './Glass'
 import type { Found, McpHit, McpPreview, PluginHit, SkillHit } from '../../shared/explore'
 import type { Inspection } from '../../shared/install'
 import type { ItemKind } from '../../shared/items'
-import type { Attempt } from './App'
+import type { Approve, Attempt, InBackground, Working } from './App'
 import { Description } from './Description'
 import { InstallFlow } from './InstallFlow'
 import { McpFlow } from './McpFlow'
@@ -14,6 +14,9 @@ type Tab = keyof typeof TABS
 
 interface Props {
   attempt: Attempt
+  working: Working
+  inBackground: InBackground
+  approve: Approve
   refreshItems(): Promise<void>
   /** 이미 설치된 것들의 id와 출처 주소. 모두 소문자 */
   installed: ReadonlySet<string>
@@ -21,7 +24,7 @@ interface Props {
   codex: boolean
 }
 
-export function ExploreScreen({ attempt, refreshItems, installed, codex }: Props) {
+export function ExploreScreen({ attempt, working, inBackground, approve, refreshItems, installed, codex }: Props) {
   const [tab, setTab] = useState<Tab>('skill')
   const [pluginSeen, setPluginSeen] = useState(false)
   const [open, setOpen] = useState<Inspection | null>(null)
@@ -59,9 +62,9 @@ export function ExploreScreen({ attempt, refreshItems, installed, codex }: Props
     <main ref={main} className="wide">
       <h2>탐색</h2>
       {open && (
-        <InstallFlow key={open.token} found={open} attempt={attempt} refreshItems={refreshItems} close={() => setOpen(null)} />
+        <InstallFlow key={open.token} found={open} attempt={attempt} working={working} inBackground={inBackground} approve={approve} refreshItems={refreshItems} close={() => setOpen((now) => (now === open ? null : now))} />
       )}
-      {mcp && <McpFlow codex={codex} preview={mcp} attempt={attempt} refreshItems={refreshItems} close={() => setMcp(null)} />}
+      {mcp && <McpFlow key={mcp.id} codex={codex} preview={mcp} attempt={attempt} working={working} inBackground={inBackground} refreshItems={refreshItems} close={() => setMcp((now) => (now === mcp ? null : now))} />}
       {/* 살펴보고 돌아왔을 때 검색 결과가 남아 있도록 숨기기만 한다. */}
       <div hidden={looking}>
         <div className="tabs" role="group" aria-label="찾을 곳">

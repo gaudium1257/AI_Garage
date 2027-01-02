@@ -85,9 +85,9 @@ export async function checkPackage(programs: Programs, { manager, id }: Package)
   if (result.code !== 0) throw new Error(`${manager}에서 ${id} 패키지를 찾지 못했습니다. 이름의 대소문자까지 확인하세요.`)
 }
 
-/** 관리자 권한이 필요하면 Windows가 직접 묻는다. 내려받는 시간이 있어 오래 기다린다. */
+/** 관리자 권한이 필요하면 Windows가 직접 묻는다. 내려받고 다른 설치를 기다리는 시간이 있어 오래 기다린다. */
 export async function change(programs: Programs, action: CliAction, target: Package): Promise<void> {
-  const result = await programs.run(await pathOf(programs, target.manager), argumentsOf(action, target), 30)
+  const result = await programs.run(await pathOf(programs, target.manager), argumentsOf(action, target), 60)
   if (result.code === 0) return
   const reason = reasonOf(target.manager, result)
   throw new Error(`${target.manager}이 ${{ install: '설치하지', remove: '삭제하지', update: '업데이트하지' }[action]} 못했습니다.${reason && ` ${target.manager}의 답: ${reason}`}`)
