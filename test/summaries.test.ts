@@ -66,6 +66,15 @@ it('도구를 모두 막고 요약하며, 바뀐 것만 다시 요약한다', as
   expect(asked.map((one) => one.names)).toEqual([['a', 'b'], ['b']])
 })
 
+it.each(['Failed to authenticate: OAuth session expired and could not be refreshed', 'Not logged in · Please run /login'])(
+  '로그인이 풀렸으면 다시 로그인하는 방법을 알린다: %s',
+  async (answer) => {
+    const { garage } = await setup(() => ({ code: 1, answer }))
+    await garage.setSummaryMode(true)
+    await expect(garage.summarizeNext()).rejects.toThrow('claude auth login')
+  }
+)
+
 it('사용자가 고른 성격은 다시 요약해도 유지한다', async () => {
   const { garage, root, open } = await setup()
   await garage.setNature('skill:a', '전문 지식')
@@ -79,9 +88,9 @@ it('사용자가 고른 성격은 다시 요약해도 유지한다', async () =>
 })
 
 it('실패하면 이유를 알리고, 사용량을 쓰며 되풀이해 묻지 않는다', async () => {
-  const { garage, asked } = await setup(() => ({ code: 1, answer: 'Not logged in' }))
+  const { garage, asked } = await setup(() => ({ code: 1, answer: 'Usage limit reached' }))
   await garage.setSummaryMode(true)
-  await expect(garage.summarizeNext()).rejects.toThrow('Not logged in')
+  await expect(garage.summarizeNext()).rejects.toThrow('Usage limit reached')
   expect(await garage.listSummaries()).toMatchObject({ waiting: 0, items: {} })
   await garage.summarizeNext()
   expect(asked).toHaveLength(1)

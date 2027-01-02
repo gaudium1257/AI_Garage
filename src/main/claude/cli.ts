@@ -41,11 +41,17 @@ export const TEXT_ONLY = [
   '--no-session-persistence', '--model', 'haiku'
 ]
 
+/** 로그인하지 않았거나 로그인이 만료됐을 때 Claude Code가 하는 답 */
+const SIGNED_OUT = /failed to authenticate|not logged in|please run \/login/i
+
 export async function askClaude(run: RunClaude, prompt: string): Promise<string> {
   const result = await run([...TEXT_ONLY, '--output-format', 'json'], prompt)
   const answer = answerOf(result)
   const text = answer['result']
   if (result.code === 0 && answer['is_error'] !== true && typeof text === 'string') return text
+  if (typeof text === 'string' && SIGNED_OUT.test(text)) {
+    throw new Error('Claude Code의 로그인이 풀렸습니다. 터미널에서 claude auth login을 실행해 다시 로그인하세요.')
+  }
   throw new Error(typeof text === 'string' && text ? `Claude Code의 답: ${text.slice(0, 200)}` : 'Claude Code가 답하지 못했습니다.')
 }
 
