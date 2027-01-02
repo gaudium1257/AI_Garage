@@ -106,6 +106,15 @@ export function SettingsScreen({ attempt, updates, setUpdates, summaries, setSum
         </li>
         <li>
           <span>
+            <b>후원</b>
+            <span className="dim block">모든 기능이 무료입니다. 후원은 앱을 계속 고치고 새 버전을 내는 데 힘이 됩니다. 브라우저로 GitHub를 엽니다.</span>
+          </span>
+          <button className="act" onClick={() => attempt(() => window.garage.openPage('sponsor'))}>
+            후원하기
+          </button>
+        </li>
+        <li>
+          <span>
             <b>AI Garage 버전</b>
             <span className="dim block">
               지금 {version}. {appUpdate ? `${appUpdate} 버전이 나왔습니다.` : '앱을 열 때 새 버전을 확인합니다.'}
