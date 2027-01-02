@@ -1,7 +1,8 @@
-import { access, readFile } from 'node:fs/promises'
+import { open, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { claudeFolders, findOnPath } from '../on-path'
 import { runProgram, type CliResult } from '../run-program'
+import { errorCode } from '../safety/atomic-write'
 import { isObject, type JsonObject } from '../safety/config-file'
 import type { PendingCommand } from '../tool-module'
 
@@ -48,18 +49,39 @@ export async function askClaude(run: RunClaude, prompt: string): Promise<string>
   throw new Error(typeof text === 'string' && text ? `Claude Code의 답: ${text.slice(0, 200)}` : 'Claude Code가 답하지 못했습니다.')
 }
 
-/** npm 업데이트가 중간에 끊기면 실행할 파일 없이 `claude.cmd`만 남는다. 그런 것은 건너뛴다. */
+/**
+ * npm 설치가 중간에 끊기면 실행할 파일 없이 `claude.cmd`만 남는다.
+ * 설치 스크립트가 막히면 `claude.exe` 자리에 안내문만 남는다. 둘 다 건너뛴다.
+ */
 async function hasProgram(path: string): Promise<boolean> {
-  if (!path.endsWith('.cmd')) return true
+  if (!path.endsWith('.cmd')) return canRun(path)
   const text = await readFile(path, 'utf8').catch(() => '')
   const program = [...text.matchAll(/"%(?:dp0%|~dp0)\\([^"]+)"/g)].at(-1)?.[1]
-  return !program || access(join(dirname(path), program)).then(() => true, () => false)
+  return !program || canRun(join(dirname(path), program))
 }
 
+/** Windows의 실행 파일은 `MZ`로 시작한다. 열 수 없는 것은 깨졌다고 보지 않는다. */
+async function canRun(path: string): Promise<boolean> {
+  try {
+    const file = await open(path)
+    try {
+      const { buffer } = await file.read(Buffer.alloc(2), 0, 2, 0)
+      return !/\.exe$/i.test(path) || buffer.toString('latin1') === 'MZ'
+    } finally {
+      await file.close()
+    }
+  } catch (error) {
+    return errorCode(error) !== 'ENOENT'
+  }
+}
+
+export const findWorkingClaude = (): Promise<string | undefined> =>
+  findOnPath('claude', ['.exe', '.cmd'], claudeFolders(), hasProgram)
+
 export async function findClaude(): Promise<string> {
-  const path = await findOnPath('claude', ['.exe', '.cmd'], claudeFolders(), hasProgram)
+  const path = await findWorkingClaude()
   if (path) return path
-  const broken = await findOnPath('claude', ['.cmd'], claudeFolders())
+  const broken = await findOnPath('claude', ['.exe', '.cmd'], claudeFolders())
   if (broken) throw new Error(`Claude Code의 실행 파일이 없습니다. 다시 설치하세요: ${broken}`)
   throw new Error('이 PC에 Claude Code가 없습니다. 설치됨 화면의 안내를 따라 먼저 설치하세요.')
 }
