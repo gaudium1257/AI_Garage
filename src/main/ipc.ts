@@ -135,7 +135,8 @@ function text(value: unknown): string {
 const PAGES: Record<Page, string> = {
   connectors: 'https://claude.ai/customize/connectors',
   guide: 'https://github.com/gaudium1257/AI_Garage/blob/main/docs/%EC%82%AC%EC%9A%A9%EC%84%A4%EB%AA%85%EC%84%9C.md',
-  report: 'https://github.com/gaudium1257/AI_Garage/issues/new/choose'
+  report: 'https://github.com/gaudium1257/AI_Garage/issues/new/choose',
+  sponsor: 'https://github.com/sponsors/gaudium1257'
 }
 
 function packageOf(value: unknown): Package {
