@@ -52,7 +52,7 @@ export function CliConfirm({ cli, action, again, confirm, close }: Props) {
               <li key={text}>{text}</li>
             ))}
           </ul>
-          <p className="warn">실행 중인 명령은 중간에 끊기고, 저장하지 않은 것은 사라집니다. 클로드가 일하고 있으면 끝난 뒤에 하세요.</p>
+          <p>실행 중인 명령은 중간에 끊기고, 저장하지 않은 것은 사라집니다. 클로드가 일하고 있으면 끝난 뒤에 하세요.</p>
         </>
       )}
       <p>이 PC에서 아래 명령을 실행합니다. Windows가 관리자 권한을 물으면 직접 허락해야 합니다.</p>

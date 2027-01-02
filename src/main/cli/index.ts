@@ -147,7 +147,11 @@ export class Clis {
   /** 사용자가 확인한 것만 닫는다. 확인하지 않은 것이 있으면 아무것도 닫지 않고 지금의 목록을 돌려준다. */
   async closeBlockers(command: string, shown: string[]): Promise<Running[]> {
     const known = new Set(shown)
-    const now = await this.blockers(command)
+    const now = await this.blockers(command).catch((error: unknown) => {
+      // 확인 창에서도 읽지 못했으면 직접 닫았다고 보고 진행한다. 쓰고 있으면 설치 파일이 막는다.
+      if (shown.length === 0) return []
+      throw error
+    })
     if (now.length === 0 || now.some((one) => !known.has(runningKey(one)))) return now
     await this.programs.close(now)
     const left = await this.blockers(command)
