@@ -1,7 +1,7 @@
 {
   "name": "ai-garage",
   "productName": "AI Garage",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Claude Code와 Codex의 스킬, 플러그인, MCP 관리 앱",
   "private": true,
   "author": "gaudium1257",

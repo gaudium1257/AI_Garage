@@ -289,3 +289,34 @@ it('버전은 숫자로 비교한다', () => {
   expect(isNewer('1.2', '1.2.0')).toBe(false)
   expect(isNewer('2.0.0', '2.0.0-beta.1')).toBe(false)
 })
+
+it('git을 쓰는 프로그램은 확인받은 것만 닫고, 새로 켜진 것이 있으면 하나도 닫지 않는다', async () => {
+  const { garage, calls, running, control } = await setup({}, { commands: { winget: '1', git: '2.5.1' } })
+  const closed = () => calls.filter((call) => call.startsWith('닫기'))
+  const [bash, late] = [{ id: 7, name: 'bash', started: '100', from: 'claude' }, { id: 8, name: 'mintty', started: '200' }]
+  expect(await garage.closeCliBlockers('git', [])).toEqual([])
+  running.push(bash)
+  expect(await garage.cliBlockers('git')).toEqual([bash])
+  expect(await garage.cliBlockers('winget')).toEqual([])
+  running.push(late)
+  expect(await garage.closeCliBlockers('git', ['7:100'])).toEqual([bash, late])
+  // 번호가 같아도 다시 켜진 것은 다른 프로그램이다.
+  expect(await garage.closeCliBlockers('git', ['7:100', '8:199'])).toEqual([bash, late])
+  expect(closed()).toEqual([])
+  control.stuck = true
+  await expect(garage.closeCliBlockers('git', ['7:100', '8:200'])).rejects.toThrow('직접 닫은 뒤에')
+  control.stuck = false
+  expect(await garage.closeCliBlockers('git', ['7:100', '8:200'])).toEqual([])
+  expect(closed()).toEqual(['닫기 7:100,8:200', '닫기 7:100,8:200'])
+})
+
+it('git 업데이트가 실패했을 때 쓰는 프로그램이 있으면 이유로 알린다', async () => {
+  const { garage, control, running } = await setup({}, {
+    commands: { winget: '1', git: '2.5.1' }, winget: { 'Git.Git': '2.5.1' }, store: { 'Git.Git': { command: 'git', version: '2.6.0' } }
+  })
+  control.fail = true
+  const update = () => garage.changeCli('git', 'update', { manager: 'winget', id: 'Git.Git' })
+  await expect(update()).rejects.toThrow(/^winget이 업데이트하지 못했습니다/)
+  running.push({ id: 7, name: 'bash', started: '100' })
+  await expect(update()).rejects.toThrow('프로그램(bash)이 켜져')
+})

@@ -45,6 +45,7 @@
 ## 확인된 동작 (winget 1.30, npm 11)
 - `winget`의 출력은 Windows 언어마다 다르고 JSON이 없다. 제목을 읽지 말고 패키지 이름과 버전의 모양으로 찾는다. `list --source winget`은 약 5초 걸린다.
 - `winget`은 여러 개를 함께 실행해도 된다. 내려받기는 함께 하고 설치는 잠금으로 차례를 지킨다(소스의 `CrossProcessInstallLock`). npm에는 이런 잠금이 없어 `Clis`가 한 줄로 세운다.
+- git은 `usr\bin\msys-2.0.dll` 같은 파일을 쓰는 프로그램이 하나라도 있으면 조용한 설치를 취소한다. 클로드가 명령을 실행하려고 띄운 `bash`도 막는다. `in-use.ts`가 찾고, 사용자가 확인한 것만 닫는다.
 - `npm ls -g --json`은 관계없는 문제로도 1로 끝난다. 읽을 수 있으면 쓴다.
 - Python이 없어도 Windows가 스토어를 여는 가짜 `python.exe`를 넣어 둔다. `findOnPath`가 건너뛴다.
 - npm이 설치 스크립트를 막으면 `claude.exe` 자리에 글자로 된 안내문만 남고 모든 명령이 실패한다. 파일이 있는지만 보지 말고 `MZ`로 시작하는지 본다.

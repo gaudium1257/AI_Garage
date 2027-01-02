@@ -1,5 +1,5 @@
 import type { BackupEntry, HistoryEntry } from './history'
-import type { CliAction, CliReport, Package } from './clis'
+import type { CliAction, CliReport, Running, Package } from './clis'
 import type { Found, McpHit, McpPreview, McpRequest, PluginHit, SkillHit } from './explore'
 import type { CodexFit, InstallPreview, InstallResult, Inspection, Risk, Tool } from './install'
 import type { Inventory } from './items'
@@ -68,6 +68,10 @@ export interface GarageApi {
   listClis(quick: boolean, checkNow: boolean): Promise<CliReport>
   /** 사용자가 확인한 패키지를 `winget`이나 `npm`으로 설치하거나 지우거나 업데이트한다. 몇 분 걸릴 수 있다. 돌려주는 글은 더 알려 줄 것 */
   changeCli(command: string, action: CliAction, shown: Package): Promise<string>
+  /** 쓰고 있어 업데이트를 막는 프로그램. 닫지는 않는다. */
+  cliBlockers(command: string): Promise<Running[]>
+  /** 사용자가 확인한 것(`shown`)만 닫는다. 확인하지 않은 것이 있으면 아무것도 닫지 않고 지금의 목록을 돌려준다. */
+  closeCliBlockers(command: string, shown: string[]): Promise<Running[]>
   /** 목록에 더하기만 하고 설치하지 않는다. */
   addCli(command: string, target: Package): Promise<void>
   /** 직접 추가한 것을 목록에서 뺀다. 프로그램은 지우지 않는다. */

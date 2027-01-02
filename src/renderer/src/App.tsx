@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { argumentsOf, type Cli, type CliAction, type CliReport } from '../../shared/clis'
+import { runningKey, type Cli, type CliAction, type CliReport, type Running } from '../../shared/clis'
 import { isCodex, pairsOf, type Inventory, type Item } from '../../shared/items'
 import type { Choice, Project, ProjectState } from '../../shared/projects'
 import type { SummaryReport } from '../../shared/summary'
 import type { UpdateReport } from '../../shared/updates'
 import { CliScreen } from './CliScreen'
+import { CliConfirm } from './CliConfirm'
 import { Confirm } from './Confirm'
 import { ExploreScreen } from './ExploreScreen'
 import { DiscLens, GlassMark } from './Glass'
@@ -12,7 +13,7 @@ import { HistoryScreen } from './HistoryScreen'
 import { InstalledScreen } from './InstalledScreen'
 import { PresetScreen } from './PresetScreen'
 import { SettingsScreen } from './SettingsScreen'
-import { CHOICES, CLI_ACTIONS, CLI_DOING, KIND_NAMES, KIND_OBJECTS, WHEN_APPLIED, fullName, stateName, whenApplied, withEnabled, type Filter } from './view'
+import { CHOICES, CLI_DOING, KIND_NAMES, KIND_OBJECTS, WHEN_APPLIED, fullName, stateName, whenApplied, withEnabled, type Filter } from './view'
 
 type Screen = Filter | 'cli' | 'explore' | 'presets' | 'history' | 'settings'
 
@@ -66,7 +67,7 @@ export function App() {
   const [readingClis, setReadingClis] = useState(false)
   const lastCliRead = useRef(0)
   /** 확인을 받는 중인 설치나 삭제 */
-  const [askingCli, setAskingCli] = useState<{ cli: Cli; action: CliAction } | null>(null)
+  const [askingCli, setAskingCli] = useState<{ cli: Cli; action: CliAction; again?: Running[] } | null>(null)
   const [working, setWorking] = useState<Working>(new Map())
   /** 실행해도 되는지 묻고 있는 명령. 맨 앞의 것부터 보여 준다. */
   const [approvals, setApprovals] = useState<Approval[]>([])
@@ -281,8 +282,14 @@ export function App() {
       if (text || failed.length > 0) return { text: [text, ...failed].filter(Boolean).join('\n'), error: failed.length > 0 }
     })
 
-  async function changeCli({ command, package: shown }: Cli, action: CliAction) {
+  async function changeCli(cli: Cli, action: CliAction, closing: string[]) {
+    const { command, package: shown } = cli
     await inBackground(command, [`cli:${command}`], CLI_DOING[action], async () => {
+      if (action === 'update') {
+        // 확인받지 않은 것이 그사이 켜졌으면 닫지 않고 다시 묻는다.
+        const again = await window.garage.closeCliBlockers(command, closing)
+        if (again.length > 0) return setAskingCli({ cli, action, again })
+      }
       const note = await window.garage.changeCli(command, action, shown!)
       return { text: `${command}: ${CLI_RESULTS[action]} ${note}`.trim() }
     })
@@ -428,23 +435,12 @@ export function App() {
         </Confirm>
       )}
       {askingCli && (
-        <Confirm
-          title={`${askingCli.cli.command}: ${CLI_ACTIONS[askingCli.action]}할까요?`}
-          action={CLI_ACTIONS[askingCli.action]}
-          danger={askingCli.action === 'remove'}
+        <CliConfirm
+          key={askingCli.again?.map(runningKey).join() ?? ''}
+          {...askingCli}
           close={() => setAskingCli(null)}
-          confirm={() => void changeCli(askingCli.cli, askingCli.action)}
-        >
-          <p>이 PC에서 아래 명령을 실행합니다. Windows가 관리자 권한을 물으면 직접 허락해야 합니다.</p>
-          <pre>{[askingCli.cli.package!.manager, ...argumentsOf(askingCli.action, askingCli.cli.package!)].join(' ')}</pre>
-          <p>
-            {askingCli.action === 'remove'
-              ? `휴지통에 남지 않으며, 다시 쓰려면 새로 설치해야 합니다.${askingCli.cli.command === 'node' ? ' npm으로 설치한 프로그램도 함께 쓸 수 없게 됩니다.' : ''}`
-              : askingCli.cli.package!.manager === 'winget'
-                ? `${askingCli.action === 'update' ? '그 프로그램을 쓰는 창은 먼저 닫으세요. ' : ''}진행하면 그 프로그램의 사용 조건에 동의하는 것입니다. 크기에 따라 몇 분 걸릴 수 있습니다.`
-                : 'npm 패키지는 설치하면서 프로그램을 실행할 수 있습니다. 믿을 수 있는 것인지 확인하세요.'}
-          </p>
-        </Confirm>
+          confirm={(closing) => void changeCli(askingCli.cli, askingCli.action, closing)}
+        />
       )}
       {approvals[0] && (
         <Confirm
